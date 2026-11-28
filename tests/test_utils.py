@@ -54,3 +54,16 @@ def test_format_length_zero():
 def test_format_length_fail():
     with pytest.raises(ValueError):
         vp.format_length(50, "au")
+
+
+@pytest.mark.parametrize(
+    "name size".split(),
+    [
+        ("letter", "8.5inx11in"),
+        ("legal", "8.5inx14in"),
+        ("executive", "7.25inx10.5in"),
+        ("tabloid", "11inx17in"),
+    ],
+)
+def test_convert_page_size_us_formats(name, size):
+    assert vp.convert_page_size(name) == pytest.approx(vp.convert_page_size(size))

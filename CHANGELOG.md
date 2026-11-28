@@ -15,6 +15,7 @@ Release date: UNRELEASED
 * Fixed `snap`, `squiggles`, `linesimplify` and `random` crashing with a traceback on invalid numeric values (zero pitch, zero period/quantization, negative tolerance, negative count); they now report a regular usage error (#855, thanks to @Miabeyefendi)
 * Fixed layers being merged when reading a SVG whose groups share the same `inkscape:label` (e.g. as produced by `splitdist` followed by `write`); the `inkscape:label` attribute is now ignored when it would assign the same layer ID to two groups, in which case the `id` attribute (or, lacking digits, the group's appearing order) is used instead (#855)
 * Fixed reversed paths (e.g. after `reverse --flip`) crashing the viewer (#875, thanks to @snowyukitty)
+* Fixed the width of the `executive` page size, which was 1mm too wide (185.15mm instead of 7.25in, i.e. 184.15mm)
 
 ### Other changes
 
