@@ -10,6 +10,7 @@ Release date: UNRELEASED
 
 ### Bug fixes
 
+* Fixed the viewer failing to reopen after changing the ruler units.
 * Fixed the plotter unit length of the built-in HP 7550A configuration, which was about 0.5% too large (#872, thanks to @zzoraemon043)
 * Fixed the `stat` command printing bounds as `np.float64(...)` instead of plain numbers (#871, thanks to @Miabeyefendi)
 * Fixed `snap`, `squiggles`, `linesimplify` and `random` crashing with a traceback on invalid numeric values (zero pitch, zero period/quantization, negative tolerance, negative count); they now report a regular usage error (#855, thanks to @Miabeyefendi)
