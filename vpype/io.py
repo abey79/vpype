@@ -755,14 +755,16 @@ def write_svg(
         # empty geometry, we provide fake bounds
         bounds = (0, 0, 1, 1)
 
+    tight_size = (bounds[2] - bounds[0], bounds[3] - bounds[1])
     if page_size:
-        size = page_size
+        # (0, 0) stands for a tight fit (e.g. `write --page-size tight`), not an actual size
         tight = page_size == (0.0, 0.0)
+        size = tight_size if tight else page_size
     elif document.page_size:
         size = document.page_size
         tight = False
     else:
-        size = (bounds[2] - bounds[0], bounds[3] - bounds[1])
+        size = tight_size
         tight = True
 
     if center:

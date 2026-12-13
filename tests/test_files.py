@@ -509,6 +509,17 @@ def test_write_dont_set_date(capsys):
     assert "<dc:date>" not in output
 
 
+@pytest.mark.parametrize("page_size_cmd", ["", "pagesize a4"])
+def test_write_page_size_tight(capsys, page_size_cmd):
+    """`write --page-size tight` fits the SVG to the geometries, overriding the page size"""
+    vpype_cli.execute(f"rect 100 200 300 150 {page_size_cmd} write -p tight -f svg -")
+    svg = io.StringIO(capsys.readouterr().out)
+    doc = vp.read_multilayer_svg(svg, quantization=0.1, crop=False)
+
+    assert doc.page_size == pytest.approx((300, 150), abs=1e-3)
+    assert doc.bounds() == pytest.approx((0, 0, 300, 150), abs=1e-3)
+
+
 _PAGE_SIZE_EXAMPLES = [
     (
         """<?xml version="1.0"?><svg>
