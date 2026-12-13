@@ -12,8 +12,8 @@ dynamic = ["classifiers"]
 
 dependencies = [
     "asteval>=1.0.10",
-    "cachetools>=7.2.5",
-    "click>=8.5.0",
+    "cachetools>=8.0.4",
+    "click>=8.5.1",
     "multiprocess>=0.70.11",
     "numpy>=2.4.6,<3",
     "pnoise>=0.2.0",
