@@ -255,6 +255,16 @@ class QtViewer(QWidget):
 
         self._settings = QSettings()
         self._settings.beginGroup("viewer")
+        # Qt may deserialize the whole group on its first read. Older versions
+        # stored a Python enum here, which newer PySide versions refuse to load.
+        try:
+            saved_unit = self._settings.value("unit_type", UnitType.METRIC.name)
+            unit_type = (
+                UnitType[saved_unit] if isinstance(saved_unit, str) else UnitType(saved_unit)
+            )
+        except (RuntimeError, KeyError, ValueError):
+            unit_type = UnitType.METRIC
+            self._settings.setValue("unit_type", unit_type.name)
 
         self.setWindowTitle("vpype viewer")
         self.setStyleSheet(
@@ -362,7 +372,6 @@ class QtViewer(QWidget):
         # units
         units_menu = view_mode_menu.addMenu("Units")
         unit_action_grp = QActionGroup(units_menu)
-        unit_type = UnitType(self._settings.value("unit_type", UnitType.METRIC))
         act = unit_action_grp.addAction("Metric")
         act.setCheckable(True)
         act.setChecked(unit_type == UnitType.METRIC)
@@ -502,7 +511,7 @@ class QtViewer(QWidget):
     def set_unit_type(self, sender: QAction) -> None:
         val = UnitType(sender.data())
         self._viewer_widget.engine.unit_type = val
-        self._settings.setValue("unit_type", val)
+        self._settings.setValue("unit_type", val.name)
 
 
 def show(

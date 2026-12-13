@@ -10,6 +10,7 @@ Release date: UNRELEASED
 
 ### Bug fixes
 
+* Fixed the viewer failing to reopen after changing the ruler units (#884, thanks to @kurunomochi)
 * Fixed `write --page-size tight` generating a 1x1px SVG instead of fitting the SVG size to the geometries (#887, thanks to @Bortlesboat)
 * Fixed the plotter unit length of the built-in HP 7550A configuration, which was about 0.5% too large (#872, thanks to @zzoraemon043)
 * Fixed the `stat` command printing bounds as `np.float64(...)` instead of plain numbers (#871, thanks to @Miabeyefendi)
