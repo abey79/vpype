@@ -390,6 +390,25 @@ def test_read_by_attribute():
     assert sorted(_prop_set(doc, "vp_pen_width")) == pytest.approx([1, 4])
 
 
+def test_read_pen_width_only_when_specified(tmp_path):
+    # #407: vp_pen_width must not be set when the SVG does not specify a stroke-width
+    path = _write_svg_file(
+        tmp_path,
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
+        '<path d="M10,10 L50,50" stroke="red"/></svg>',
+    )
+    lc, _, _ = vp.read_svg(path, quantization=0.1)
+    assert vp.METADATA_FIELD_PEN_WIDTH not in lc.metadata
+
+    path = _write_svg_file(
+        tmp_path,
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
+        '<path d="M10,10 L50,50" stroke="red" stroke-width="2.5"/></svg>',
+    )
+    lc, _, _ = vp.read_svg(path, quantization=0.1)
+    assert lc.metadata[vp.METADATA_FIELD_PEN_WIDTH] == pytest.approx(2.5)
+
+
 def test_read_layer_assumes_single_layer(caplog):
     test_file = TEST_FILE_DIRECTORY / "misc" / "multilayer.svg"
     doc = vpype_cli.execute(f"read --layer 2 '{test_file}'", global_opt="-vv")

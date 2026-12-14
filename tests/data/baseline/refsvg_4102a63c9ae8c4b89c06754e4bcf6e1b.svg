@@ -10,7 +10,7 @@
     </rdf:RDF>
   </metadata>
   <defs/>
-  <g fill="none" id="layer100" inkscape:groupmode="layer" inkscape:label="cyan" stroke="#00ffff" stroke-width="1.0" style="display:inline">
+  <g fill="none" id="layer100" inkscape:groupmode="layer" inkscape:label="cyan" stroke="#00ffff" style="display:inline">
     <polyline points="179.5275,165.3543 177.1653,162.9921 174.8031,161.811 171.2598,161.811 168.8976,162.9921 166.5354,165.3543 165.3543,168.8976 165.3543,171.2598 166.5354,174.8031 168.8976,177.1653 171.2598,178.3464 174.8031,178.3464 177.1653,177.1653 179.5275,174.8031"/>
     <line x1="185.433" x2="192.5197" y1="161.811" y2="178.3464"/>
     <polyline points="199.6063,161.811 192.5197,178.3464 190.1575,183.0708 187.7952,185.433 185.433,186.6141 184.2519,186.6141"/>

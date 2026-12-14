@@ -120,12 +120,11 @@ def _extract_metadata_from_element(
 
     # layer-level system properties
     if layer_system_props:
-        metadata.update(
-            {
-                METADATA_FIELD_COLOR: Color(elem.stroke),
-                METADATA_FIELD_PEN_WIDTH: elem.stroke_width,
-            }
-        )
+        metadata[METADATA_FIELD_COLOR] = Color(elem.stroke)
+        # elem.stroke_width falls back to the CSS default (1px) when no stroke-width
+        # is specified, so only set vp_pen_width when one actually is (#407)
+        if "stroke-width" in elem.values:
+            metadata[METADATA_FIELD_PEN_WIDTH] = elem.stroke_width
 
     # white-listed root SVG properties
     metadata.update(
