@@ -191,7 +191,7 @@ def forfile(state: State, processors: Iterable[ProcessorType], files: str) -> No
             "_ext": path.suffix,
             "_stem": path.stem,
             "_i": i,
-            "_n": len(files),
+            "_n": len(file_list),
         }
         with state.expression_variables(variables):
             execute_processors(processors, state)
