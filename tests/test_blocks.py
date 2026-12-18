@@ -77,6 +77,21 @@ def test_forlayer_vars():
     )
 
 
+def test_forfile_vars(tmp_path):
+    for name in ["a.svg", "b.svg"]:
+        (tmp_path / name).touch()
+
+    vpype_cli.execute(
+        f"""
+        eval 'cnt=0'
+        forfile '{tmp_path / "*.svg"}'
+            eval 'assert _i==cnt;cnt += 1'
+            eval 'assert _n==2'
+        end
+        eval 'assert cnt==2'"""
+    )
+
+
 def test_forlayer_move_by_one(make_document):
     doc = make_document(layer_count=3)
 
