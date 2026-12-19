@@ -32,6 +32,7 @@ from .metadata import (
     METADATA_SVG_ATTRIBUTES_WHITELIST,
     METADATA_SVG_NAMESPACES,
     Color,
+    _parse_css_rgb,
 )
 from .model import Document, LineCollection
 from .utils import UNITS
@@ -96,6 +97,24 @@ _PathListType = list[_PathType]
 _NAMESPACED_PROPERTY_RE = re.compile(r"{([-a-zA-Z0-9@:%._+~#=/]+)}([a-zA-Z_][a-zA-Z0-9\-_.]*)")
 
 
+def _stroke_color(elem: svgelements.Shape) -> Color:
+    """Stroke color of *elem*; CSS Color 4 ``rgb(R G B / A)`` (black in svgelements) is read
+    from the raw value, and ``stroke-opacity`` replaces alpha as svgelements does.
+    """
+    value = elem.values.get("stroke")
+    css_rgba = _parse_css_rgb(value) if isinstance(value, str) else None
+    if css_rgba is None:
+        return Color(elem.stroke)
+    stroke = svgelements.Color(*css_rgba)
+    opacity = elem.values.get("stroke-opacity")
+    if opacity is not None:
+        try:
+            stroke.opacity = float(opacity)
+        except ValueError:
+            pass
+    return Color(stroke)
+
+
 def _extract_metadata_from_element(
     elem: svgelements.Shape, layer_system_props: bool = True
 ) -> dict[str, Any]:
@@ -122,7 +141,7 @@ def _extract_metadata_from_element(
     if layer_system_props:
         metadata.update(
             {
-                METADATA_FIELD_COLOR: Color(elem.stroke),
+                METADATA_FIELD_COLOR: _stroke_color(elem),
                 METADATA_FIELD_PEN_WIDTH: elem.stroke_width,
             }
         )
