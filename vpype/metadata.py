@@ -2,8 +2,35 @@ from __future__ import annotations
 
 import dataclasses
 import pathlib
+import re
 
 import svgelements
+
+_CSS_NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?%?"
+_CSS_RGB_PATTERN = (
+    rf"^\s*rgba?\(\s*({_CSS_NUM})\s+({_CSS_NUM})\s+({_CSS_NUM})\s*"
+    rf"(?:/\s*({_CSS_NUM})\s*)?\)\s*$"
+)
+_CSS_RGB_SPACE_RE = re.compile(_CSS_RGB_PATTERN, re.IGNORECASE)
+
+
+def _parse_css_rgb(value: str) -> tuple[int, int, int, int] | None:
+    """Parse the CSS Color Level 4 space-separated ``rgb()`` syntax (e.g.
+    ``rgb(50% 25% 100% / 0.5)``), unsupported by svgelements. Returns 0-255 RGBA or None.
+    """
+    mo = _CSS_RGB_SPACE_RE.match(value)
+    if mo is None:
+        return None
+
+    def _num(s: str, full: float) -> float:  # "x%" means x% of full
+        return float(s[:-1]) * full / 100 if s.endswith("%") else float(s)
+
+    def _clamp(v: float) -> int:
+        return round(min(max(v, 0.0), 255.0))
+
+    r, g, b = (_clamp(_num(mo[i], 255)) for i in (1, 2, 3))
+    a = 255 if mo[4] is None else _clamp(_num(mo[4], 1) * 255)
+    return r, g, b, a
 
 
 @dataclasses.dataclass(frozen=True)
@@ -42,7 +69,11 @@ class Color:
         if isinstance(red, svgelements.Color | Color):
             svgc = red
         elif isinstance(red, str):
-            svgc = svgelements.Color(red)
+            css_rgba = _parse_css_rgb(red)
+            if css_rgba is not None:
+                red, green, blue, alpha = css_rgba
+            else:
+                svgc = svgelements.Color(red)
         if svgc is not None:
             red, green, blue, alpha = svgc.red, svgc.green, svgc.blue, svgc.alpha
 
