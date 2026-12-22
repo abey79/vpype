@@ -6,7 +6,7 @@ Release date: UNRELEASED
 
 ### New features and improvements
 
-* ...
+* Added support for Python 3.14 (#891, thanks to @fenollp)
 
 ### Bug fixes
 
