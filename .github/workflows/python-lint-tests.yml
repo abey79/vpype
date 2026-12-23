@@ -13,7 +13,7 @@ on:
 # The version used for the single-job steps (lint, static analysis, code coverage). Must be one
 # of the versions listed in the matrix below, otherwise those steps silently never run.
 env:
-  PRIMARY_PYTHON: '3.13'
+  PRIMARY_PYTHON: '3.14'
 
 jobs:
 
