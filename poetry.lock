@@ -2881,5 +2881,5 @@ all = ["Pillow", "PySide6", "glcontext", "matplotlib", "moderngl"]
 
 [metadata]
 lock-version = "2.1"
-python-versions = ">=3.11, <3.15"
-content-hash = "303f0467f7ae1353369a0e71434c3ab5e9b559b947f1b7f485003c837f73c377"
+python-versions = ">=3.12, <3.15"
+content-hash = "fc8802f73d81e8d14dfd9fb489e9393114eb8baad0e57091ed0f94f90aef0c9f"
