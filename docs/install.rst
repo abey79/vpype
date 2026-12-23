@@ -39,41 +39,13 @@ After installing ``uv``, restart your terminal and confirm it is available::
 Installing *vpype*
 ==================
 
-Once ``uv`` is installed, use ``uv tool install`` to install *vpype*. The package name is ``vpype[all]`` (the ``[all]`` extra pulls in the viewer dependencies: matplotlib, PySide6, and ModernGL).
-
-.. caution::
-
-  In zsh and bash (the default shells on macOS and Linux), the square brackets in ``vpype[all]`` are interpreted as shell glob characters and **must be quoted**. On Windows ``cmd.exe`` they are not special, but on PowerShell they are — so quoting everywhere on Windows is the safer default.
-
-
-macOS and Linux (bash, zsh)
----------------------------
-
 .. highlight:: bash
 
-::
+Once ``uv`` is installed, use ``uv tool install`` to install *vpype*. The package name is ``vpype[all]`` (the ``[all]`` extra pulls in the viewer dependencies: matplotlib, PySide6, and ModernGL)::
 
   uv tool install --python 3.14 "vpype[all]"
 
-
-Windows (cmd.exe)
------------------
-
-.. highlight:: bat
-
-::
-
-  uv tool install --python 3.14 vpype[all]
-
-
-Windows (PowerShell)
---------------------
-
-.. highlight:: powershell
-
-::
-
-  uv tool install --python 3.14 "vpype[all]"
+The quotes are required by some shells.
 
 
 Verifying the installation
@@ -108,7 +80,7 @@ For special cases where the :ref:`cmd_show` is not needed and dependencies such 
 
   uv tool install --python 3.14 vpype
 
-Note the missing ``[all]`` compared the instructions above. Since there are no square brackets, no quoting is required on any shell.
+Note the missing ``[all]`` compared the instructions above.
 
 
 .. _pip: https://pip.pypa.io/en/stable

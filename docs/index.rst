@@ -28,7 +28,7 @@ using `uv <https://docs.astral.sh/uv/>`_::
 
   $ uv tool install --python 3.14 "vpype[all]"
 
-(On Windows ``cmd.exe``, omit the quotes.) Check the :ref:`installation instruction <install>` for step-by-step explanations, including how to install ``uv`` itself.
+Check the :ref:`installation instruction <install>` for step-by-step explanations, including how to install ``uv`` itself.
 
 Using this documentation
 ------------------------

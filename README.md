@@ -189,22 +189,11 @@ Detailed installation instructions are available in the [latest documentation](h
 
 TL;DR:
 - Python 3.14 is recommended, but *vpype* is also compatible with Python 3.12 and 3.13.
-- *vpype* is published on the [Python Package Index](https://pypi.org) and can be installed with [`uv tool`](https://docs.astral.sh/uv/guides/tools/) (install `uv` itself by following the [official `uv` installation instructions](https://docs.astral.sh/uv/getting-started/installation/)).
-- `uv` will download a suitable managed Python interpreter automatically, so you do not need to install Python first.
-- The package name to install is `vpype[all]`. Quoting rules depend on the shell:
-  - **macOS / Linux (bash, zsh):**
-    ```bash
-    uv tool install --python 3.14 "vpype[all]"
-    ```
-  - **Windows (cmd.exe):**
-    ```bat
-    uv tool install --python 3.14 vpype[all]
-    ```
-  - **Windows (PowerShell):**
-    ```powershell
-    uv tool install --python 3.14 "vpype[all]"
-    ```
-- A CLI-only version of *vpype* can be installed using the following command (no quoting needed since there are no square brackets):
+- *vpype* is published on the [Python Package Index](https://pypi.org) and can be installed with [uv](https://docs.astral.sh/uv/getting-started/installation/), which also downloads Python if needed:
+  ```bash
+  uv tool install --python 3.14 "vpype[all]"
+  ```
+- A CLI-only version of *vpype* can be installed using the following command:
   ```bash
   uv tool install --python 3.14 vpype
   ```
