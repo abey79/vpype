@@ -34,3 +34,7 @@ docs-live:
 # clean the documentations build file
 docs-clean:
   rm -rf docs/_build docs/api
+
+# assemble the changelog fragments into CHANGELOG.md (use --dry-run to preview)
+changelog version *args='':
+  python scripts/changelog.py build {{version}} {{args}}

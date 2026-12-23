@@ -18,7 +18,7 @@
 
 - [ ] `just lint` passes (ruff and mypy)
 - [ ] `just test` passes, with tests added/updated as needed
-- [ ] `CHANGELOG.md` updated
+- [ ] Changelog fragment added or edited in `changelog.d/` (not needed with the `bug` or `exclude from changelog` label)
 - [ ] Documentation added/updated, if needed:
     - [ ] command docstring and option/argument `help`
     - [ ] new command added to `docs/reference.rst`

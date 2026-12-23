@@ -4,6 +4,9 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    labels:
+      - "dependencies"
+      - "exclude from changelog"
     groups:
       production-dependencies:
         dependency-type: "production"
@@ -14,6 +17,9 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    labels:
+      - "dependencies"
+      - "exclude from changelog"
     groups:
       github-actions:
         patterns:
