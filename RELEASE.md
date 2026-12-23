@@ -3,13 +3,15 @@
 1. Commit a version bump
    - `poetry version minor` (or `patch`)
    - `poetry lock`
-   - finalize `CHANGELOG.md` (must be clean as it is included in the release docs)
-     - `git log 1.14.0..HEAD --pretty=format:"%s"`
+   - update `CHANGELOG.md` from the fragments in `changelog.d/` (requires the [GitHub CLI](https://cli.github.com))
+     - preview: `poetry run just changelog X.Y.Z --dry-run`
+     - release candidate: `poetry run just changelog X.Y.Z` (without the `rcW` suffix; repeat for each RC to add the new entries)
+     - final release: `poetry run just changelog X.Y.Z --date YYYY-MM-DD`
+     - review and edit the result (must be clean as it is included in the release docs); later runs keep manual edits, as long as the PR numbers remain
 2. Check CI ok
 3. Tag the commit with `X.Y.Z[aW]` (e.g. `1.2.0a1`) and push tag to `origin`
 4. Edit & publish GH release
 5. Check PyPI is ok
 6. Commit a version bump
    - `poetry version preminor`
-   - template for next release in `CHANGELOG.md`
    - link to annotated release notes (if any)

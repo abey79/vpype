@@ -1,0 +1,346 @@
+"""Validate changelog fragments and assemble them into `CHANGELOG.md`.
+
+Each user-facing change is described by a fragment in `changelog.d/` (see its README).
+PRs with the `bug` label need no fragment: their title is used instead.
+PRs with the `exclude from changelog` label are left out.
+
+At release time, `build` adds the PR numbers and contributor acknowledgements, merges the
+entries into the release's section of `CHANGELOG.md`, and deletes the fragments.
+It can run several times for the same version, e.g. once per release candidate: existing
+entries are kept as they are, and new ones are added.
+
+Usage:
+    python scripts/changelog.py check
+    python scripts/changelog.py build 1.16.0 --dry-run
+    python scripts/changelog.py build 1.16.0 --date 2027-01-15
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FRAGMENT_DIR = ROOT / "changelog.d"
+CHANGELOG = ROOT / "CHANGELOG.md"
+
+# Fragment `type` → CHANGELOG.md heading, in the order the headings appear.
+SECTIONS = {
+    "feature": "New features and improvements",
+    "bugfix": "Bug fixes",
+    "api": "API changes",
+    "misc": "Other changes",
+}
+BUG_LABEL = "bug"
+
+# Authors who are not thanked in the changelog (bots never are).
+NO_ACKNOWLEDGEMENT = {"abey79"}
+
+# TODO(#894): remove after 1.16.0
+PLACEHOLDER = "* ..."
+PR_SUBJECT_RE = re.compile(r"\(#(\d+)\)$|^Merge pull request #(\d+) ")
+
+
+class ChangelogError(Exception):
+    pass
+
+
+@dataclass
+class Fragment:
+    path: Path
+    type: str
+    text: str
+
+
+@dataclass
+class PullRequest:
+    number: int
+    title: str
+    labels: set[str]
+    author: str | None  # `None` for authors who are not acknowledged
+
+
+@dataclass
+class Entry:
+    type: str
+    text: str
+    order: int  # position of the first commit in the release range, for sorting
+    prs: list[int] = field(default_factory=list)
+    authors: list[str] = field(default_factory=list)
+
+    def render(self) -> list[str]:
+        """Render as a bullet, with any extra paragraphs indented below it."""
+        first, *rest = self.text.split("\n\n", 1)
+        refs = [f"#{n}" for n in self.prs]
+        if self.authors:
+            refs.append("thanks to " + _join_names([f"@{a}" for a in self.authors]))
+        bullet = "* " + " ".join(first.split())
+        if refs:
+            bullet += f" ({', '.join(refs)})"
+        lines = [bullet]
+        if rest:
+            lines.append("")
+            lines += [f"  {line}" if line else "" for line in rest[0].splitlines()]
+            lines.append("")
+        return lines
+
+
+def _join_names(names: list[str]) -> str:
+    if len(names) <= 2:
+        return " and ".join(names)
+    return ", ".join(names[:-1]) + ", and " + names[-1]
+
+
+def fragment_paths() -> list[Path]:
+    return sorted(p for p in FRAGMENT_DIR.glob("*.md") if p.name != "README.md")
+
+
+def parse_fragment(path: Path) -> Fragment:
+    """Parse a fragment, raising `ChangelogError` if it is malformed."""
+    content = path.read_text(encoding="utf-8")
+    match = re.fullmatch(r"---\n(.*?)\n---\n(.*)", content, re.DOTALL)
+    if match is None:
+        raise ChangelogError(f"{path.name}: must start with a `---` frontmatter block")
+
+    meta = {}
+    for line in match.group(1).splitlines():
+        key, sep, value = line.partition(":")
+        if not sep:
+            raise ChangelogError(f"{path.name}: invalid frontmatter line: {line!r}")
+        meta[key.strip()] = value.split("#", 1)[0].strip()
+
+    if set(meta) != {"type"}:
+        raise ChangelogError(f"{path.name}: frontmatter must contain only `type`")
+    if meta["type"] not in SECTIONS:
+        raise ChangelogError(
+            f"{path.name}: unknown type {meta['type']!r}, expected one of: "
+            + ", ".join(SECTIONS)
+        )
+
+    text = match.group(2).strip()
+    if not text:
+        raise ChangelogError(f"{path.name}: the entry text is empty")
+    return Fragment(path=path, type=meta["type"], text=text)
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=ROOT, check=True, capture_output=True, text=True
+    ).stdout
+
+
+def last_release_tag() -> str:
+    # final releases only: `1.15.0`, not `1.15.0rc1`
+    return _git(
+        "describe", "--tags", "--abbrev=0", "--match", "[0-9]*", "--exclude", "*[a-z]*"
+    ).strip()
+
+
+def pr_number(subject: str) -> int | None:
+    match = PR_SUBJECT_RE.search(subject)
+    return int(match.group(1) or match.group(2)) if match else None
+
+
+def fetch_merged_prs(since_tag: str) -> dict[int, PullRequest]:
+    """Fetch the PRs merged since `since_tag` with a single `gh` call."""
+    since = _git("log", "-1", "--format=%cs", since_tag).strip()
+    result = subprocess.run(
+        [
+            "gh", "pr", "list", "--state", "merged", "--limit", "1000",
+            "--search", f"merged:>={since}",
+            "--json", "number,title,labels,author",
+        ],
+        cwd=ROOT, check=True, capture_output=True, text=True,
+    )  # fmt: skip
+    prs = {}
+    for data in json.loads(result.stdout):
+        login = data["author"]["login"]
+        acknowledged = not data["author"]["is_bot"] and login not in NO_ACKNOWLEDGEMENT
+        prs[data["number"]] = PullRequest(
+            number=data["number"],
+            title=data["title"],
+            labels={label["name"] for label in data["labels"]},
+            author=login if acknowledged else None,
+        )
+    return prs
+
+
+def collect_entries(fragments: list[Fragment], changelog_text: str) -> list[Entry]:
+    tag = last_release_tag()
+    commits = _git("log", "--reverse", "--format=%H %s", f"{tag}..HEAD").splitlines()
+    order = {sha: i for i, (sha, _, _) in enumerate(c.partition(" ") for c in commits)}
+    prs = fetch_merged_prs(tag)
+
+    def make_entry(type_: str, text: str, pr_numbers: list[int], first: int) -> Entry:
+        authors = []
+        for n in pr_numbers:
+            author = prs[n].author if n in prs else None
+            if author and author not in authors:
+                authors.append(author)
+        return Entry(type=type_, text=text, order=first, prs=pr_numbers, authors=authors)
+
+    entries = []
+    prs_with_fragment: set[int] = set()
+    for fragment in fragments:
+        rel = fragment.path.relative_to(ROOT).as_posix()
+        # ignore an earlier fragment of the same name, consumed by a release candidate
+        deletion = _git(
+            "log", "-1", "--diff-filter=D", "--format=%H", f"{tag}..HEAD", "--", rel
+        ).strip()
+        log = _git("log", "--reverse", "--format=%H %s", f"{deletion or tag}..HEAD", "--", rel)
+        pr_numbers, first = [], len(order)
+        for sha, _, subject in (line.partition(" ") for line in log.splitlines()):
+            first = min(first, order.get(sha, first))
+            n = pr_number(subject)
+            if n is not None and n not in pr_numbers:
+                pr_numbers.append(n)
+        if not pr_numbers:
+            print(f"warning: {rel} is not part of any merged PR", file=sys.stderr)
+        prs_with_fragment.update(pr_numbers)
+        entries.append(make_entry(fragment.type, fragment.text, pr_numbers, first))
+
+    for i, (_, _, subject) in enumerate(c.partition(" ") for c in commits):
+        n = pr_number(subject)
+        if (
+            n is not None
+            and n in prs
+            and BUG_LABEL in prs[n].labels
+            and n not in prs_with_fragment
+            # already added, e.g. for a previous release candidate
+            and not re.search(rf"#{n}\b", changelog_text)
+        ):
+            entries.append(make_entry("bugfix", prs[n].title, [n], i))
+
+    return sorted(entries, key=lambda e: e.order)
+
+
+def merge_into_changelog(
+    changelog_text: str, version: str, entries: list[Entry], date: str | None
+) -> tuple[str, str]:
+    """Merge the entries into the section of `version`, creating it if needed.
+
+    Returns the new changelog text and the rendered section.
+    """
+    lines = changelog_text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.startswith("## ")), len(lines))
+    if start < len(lines) and lines[start] == f"## {version}":
+        end = next(
+            (i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")),
+            len(lines),
+        )
+        section = lines[start:end]
+    else:
+        end = start
+        section = [f"## {version}", "", "Release date: UNRELEASED"]
+
+    # split the section into its preamble and its `###` blocks
+    preamble: list[str] = []
+    blocks: list[tuple[str, list[str]]] = []
+    for line in section:
+        if line.startswith("### "):
+            blocks.append((line[4:], []))
+        elif blocks:
+            blocks[-1][1].append(line)
+        else:
+            preamble.append(line)
+
+    def strip(block: list[str]) -> list[str]:
+        block = [line for line in block if line.rstrip() != PLACEHOLDER]
+        while block and not block[0].strip():
+            block.pop(0)
+        while block and not block[-1].strip():
+            block.pop()
+        return block
+
+    blocks = [(heading, strip(body)) for heading, body in blocks]
+    headings = [heading for heading, _ in blocks]
+    canonical = list(SECTIONS.values())
+    for type_, heading in SECTIONS.items():
+        new = [line for e in entries if e.type == type_ for line in e.render()]
+        if not new:
+            continue
+        if heading not in headings:
+            later = [h for h in canonical[canonical.index(heading) + 1 :] if h in headings]
+            pos = headings.index(later[0]) if later else len(blocks)
+            blocks.insert(pos, (heading, []))
+            headings.insert(pos, heading)
+        blocks[headings.index(heading)][1].extend(strip(new))
+    blocks = [(heading, body) for heading, body in blocks if body]
+
+    preamble = strip(preamble)
+    if date is not None:
+        preamble = [
+            re.sub(r"^Release date: .*", f"Release date: {date}", line) for line in preamble
+        ]
+    rendered = [*preamble, ""]
+    for heading, body in blocks:
+        rendered += [f"### {heading}", "", *body, ""]
+    rendered.append("")
+
+    new_lines = lines[:start] + rendered + lines[end:]
+    return "\n".join(new_lines).rstrip("\n") + "\n", "\n".join(rendered).rstrip("\n") + "\n"
+
+
+def cmd_check(_: argparse.Namespace) -> int:
+    errors = []
+    for path in fragment_paths():
+        try:
+            parse_fragment(path)
+        except ChangelogError as exc:
+            errors.append(str(exc))
+    for error in errors:
+        print(f"error: changelog.d/{error}", file=sys.stderr)
+    return 1 if errors else 0
+
+
+def cmd_build(args: argparse.Namespace) -> int:
+    try:
+        fragments = [parse_fragment(path) for path in fragment_paths()]
+    except ChangelogError as exc:
+        print(f"error: changelog.d/{exc}", file=sys.stderr)
+        return 1
+
+    changelog_text = CHANGELOG.read_text(encoding="utf-8")
+    entries = collect_entries(fragments, changelog_text)
+    new_text, section = merge_into_changelog(changelog_text, args.version, entries, args.date)
+
+    if args.dry_run:
+        print(section, end="")
+        return 0
+
+    CHANGELOG.write_text(new_text, encoding="utf-8")
+    for fragment in fragments:
+        fragment.path.unlink()
+    print(
+        f"Added {len(entries)} entries to CHANGELOG.md and deleted {len(fragments)} "
+        "fragments. Review the result before committing."
+    )
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    sub = parser.add_subparsers(required=True)
+
+    check = sub.add_parser("check", help="validate the fragments in changelog.d/")
+    check.set_defaults(func=cmd_check)
+
+    build = sub.add_parser("build", help="assemble the fragments into CHANGELOG.md")
+    build.add_argument("version", help="version being released, e.g. 1.16.0")
+    build.add_argument("--date", help="release date to set (YYYY-MM-DD)")
+    build.add_argument(
+        "--dry-run", action="store_true", help="print the release section, change nothing"
+    )
+    build.set_defaults(func=cmd_build)
+
+    args = parser.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
