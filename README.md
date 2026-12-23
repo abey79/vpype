@@ -314,7 +314,7 @@ and much more.
 
 Contributions to this project are welcome and do not necessarily require software development skills! Check the
 [Contributing section](https://vpype.readthedocs.io/en/latest/contributing.html) of the documentation for more
-information.  
+information. The same content is also available in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 
 ## License
