@@ -8,6 +8,7 @@
      - release candidate: `poetry run just changelog X.Y.Z` (without the `rcW` suffix; repeat for each RC to add the new entries)
      - final release: `poetry run just changelog X.Y.Z --date YYYY-MM-DD`
      - review and edit the result (must be clean as it is included in the release docs); later runs keep manual edits, as long as the PR numbers remain
+     - if the release commit goes through a PR, set the `exclude from changelog` label
 2. Check CI ok
 3. Tag the commit with `X.Y.Z[aW]` (e.g. `1.2.0a1`) and push tag to `origin`
 4. Edit & publish GH release
