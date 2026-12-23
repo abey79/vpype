@@ -32,30 +32,21 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    - name: Install Just
-      uses: extractions/setup-just@v4
-
-    - name: Install Python
-      uses: actions/setup-python@v7
+    - name: Install uv
+      uses: astral-sh/setup-uv@v10.4.2
       with:
-          python-version: ${{ matrix.python-version }}
-
-    - name: Install poetry
-      run: pipx install --python ${{ matrix.python-version }} poetry
-
-    # TODO: cache poetry venv
+        python-version: ${{ matrix.python-version }}
+        enable-cache: true
 
     - name: Install project
       run: |
-        python --version
-        poetry config virtualenvs.in-project true
-        poetry env use ${{ matrix.python-version }}
-        poetry install -E all --with docs,dev
+        uv sync --locked --all-extras --all-groups
+        uv run python --version
 
     - name: Lint and static analysis
       if: matrix.os == 'ubuntu-latest' && matrix.python-version == env.PRIMARY_PYTHON  # no need to run that 9x
       run: |
-        poetry run just lint
+        uv run --no-sync just lint
 
     # needed for tests to work on ubuntu (libEGL.so.1)
     - name: Install EGL mesa
@@ -69,15 +60,15 @@ jobs:
     # macOS + PRIMARY_PYTHON is used for code coverage
     - name: Pytest (code coverage)
       run: |
-        poetry run pytest --cov=./ --cov-report=xml
+        uv run --no-sync pytest --cov=./ --cov-report=xml
       if: matrix.os == 'macos-latest' && matrix.python-version == env.PRIMARY_PYTHON
     - name: Pytest
       run: |
-        poetry run pytest
+        uv run --no-sync pytest
       if: matrix.os == 'macos-latest' && matrix.python-version != env.PRIMARY_PYTHON
     - name: Pytest (no image similarity check)
       run: |
-        poetry run pytest --skip-image-similarity
+        uv run --no-sync pytest --skip-image-similarity
       if: matrix.os != 'macos-latest'
     - name: Upload comparison test results
       if: failure()
