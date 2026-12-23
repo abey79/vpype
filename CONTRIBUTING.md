@@ -19,42 +19,30 @@ Development guidelines:
 
 ## Development environment
 
-*vpype* uses [Poetry](https://python-poetry.org) for packaging and dependency management and its [installation](https://python-poetry.org/docs/#installation) is required to prepare the development environment. It can be installed either using an install script, or using pipx. Run this command to use the install script:
-
-```bash
-curl -sSL https://install.python-poetry.org | python3 -
-```
-
-Run this command for a pipx install:
-
-```bash
-pipx install poetry
-```
-
-See Poetry's [installation instructions](https://python-poetry.org/docs/#installation) for more information.
+*vpype* uses [uv](https://docs.astral.sh/uv/) for packaging and dependency management. See its [installation instructions](https://docs.astral.sh/uv/getting-started/installation/). uv also downloads a suitable version of Python if needed.
 
 You can then download *vpype*, prepare a virtual environment and install all dependencies with a few commands:
 
 ```bash
 git clone https://github.com/abey79/vpype
 cd vpype
-poetry install -E all --with docs,dev
+uv sync --all-extras --all-groups
 ```
 
-You can execute *vpype* (which installed in the project's virtual environment managed by Poetry) with the `poetry run` command:
+You can execute *vpype* (which is installed in the project's virtual environment managed by uv) with the `uv run` command:
 
 ```bash
-poetry run vpype --help
+uv run vpype --help
 ```
 
 Alternatively, you can activate the virtual environment and then directly use *vpype*:
 
 ```bash
-eval $(poetry env activate)
+source .venv/bin/activate  # on Windows: .venv\Scripts\activate
 vpype --help
 ```
 
-Common development tasks are available as [just](https://just.systems) recipes (run `just --list` to see them all).
+Common development tasks are available as [just](https://just.systems) recipes (run `uv run just --list` to see them all).
 
 
 ## Running the tests
@@ -62,7 +50,7 @@ Common development tasks are available as [just](https://just.systems) recipes (
 You can run tests with the following command:
 
 ```bash
-poetry run pytest
+uv run pytest
 ```
 
 
@@ -71,8 +59,8 @@ poetry run pytest
 You can format the code and run the linters (ruff and mypy) with the following commands:
 
 ```bash
-poetry run just format
-poetry run just lint
+uv run just format
+uv run just lint
 ```
 
 

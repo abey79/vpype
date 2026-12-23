@@ -1,35 +1,35 @@
 # install a complete dev environment
 install:
-  poetry install -E all --with docs,dev
+  uv sync --all-extras --all-groups
 
-# update Poetry's lockfile
+# update the lockfile
 update-deps:
-  poetry update
+  uv lock --upgrade
 
 # run all tests
 test *args='':
-  pytest {{args}}
+  uv run pytest {{args}}
 
 format:
-  ruff format vpype vpype_cli vpype_viewer tests
-  ruff check --fix --output-format=full vpype vpype_cli vpype_viewer tests
+  uv run ruff format vpype vpype_cli vpype_viewer tests
+  uv run ruff check --fix --output-format=full vpype vpype_cli vpype_viewer tests
 
 lint:
-  ruff check --output-format=full vpype vpype_cli vpype_viewer tests
-  ruff format --check vpype vpype_cli vpype_viewer tests
-  mypy
+  uv run ruff check --output-format=full vpype vpype_cli vpype_viewer tests
+  uv run ruff format --check vpype vpype_cli vpype_viewer tests
+  uv run mypy
 
 # run previously failed tests
 test-failed:
-  pytest --last-failed
+  uv run pytest --last-failed
 
 # build the documentation
 docs-build:
-  sphinx-build -b html docs docs/_build
+  uv run --group docs sphinx-build -b html docs docs/_build
 
 # run a live server for the documentation
 docs-live:
-  sphinx-autobuild docs docs/_build/html/
+  uv run --group docs sphinx-autobuild docs docs/_build/html/
 
 # clean the documentations build file
 docs-clean:
@@ -37,4 +37,4 @@ docs-clean:
 
 # assemble the changelog fragments into CHANGELOG.md (use --dry-run to preview)
 changelog version *args='':
-  python scripts/changelog.py build {{version}} {{args}}
+  uv run python scripts/changelog.py build {{version}} {{args}}

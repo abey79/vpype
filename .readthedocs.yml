@@ -20,6 +20,6 @@ build:
     python: "3.14"
   jobs:
     pre_create_environment:
-      - pip install poetry
-    post_install:
-      - VIRTUAL_ENV=$READTHEDOCS_VIRTUALENV_PATH poetry install -E all --with docs
+      - pip install uv
+    install:
+      - UV_PROJECT_ENVIRONMENT=$READTHEDOCS_VIRTUALENV_PATH uv sync --locked --all-extras --no-default-groups --group docs
