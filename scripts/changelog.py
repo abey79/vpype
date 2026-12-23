@@ -37,6 +37,7 @@ SECTIONS = {
     "misc": "Other changes",
 }
 BUG_LABEL = "bug"
+EXCLUDE_LABEL = "exclude from changelog"
 
 # Authors who are not thanked in the changelog (bots never are).
 NO_ACKNOWLEDGEMENT = {"abey79"}
@@ -63,6 +64,10 @@ class PullRequest:
     title: str
     labels: set[str]
     author: str | None  # `None` for authors who are not acknowledged
+
+    @property
+    def excluded(self) -> bool:
+        return EXCLUDE_LABEL in self.labels
 
 
 @dataclass
@@ -202,6 +207,9 @@ def collect_entries(fragments: list[Fragment], changelog_text: str) -> list[Entr
         if not pr_numbers:
             print(f"warning: {rel} is not part of any merged PR", file=sys.stderr)
         prs_with_fragment.update(pr_numbers)
+        # do not credit excluded PRs, e.g. for a typo fix, unless there is no other PR
+        included = [n for n in pr_numbers if n not in prs or not prs[n].excluded]
+        pr_numbers = included or pr_numbers
         entries.append(make_entry(fragment.type, fragment.text, pr_numbers, first))
 
     for i, (_, _, subject) in enumerate(c.partition(" ") for c in commits):
@@ -210,6 +218,7 @@ def collect_entries(fragments: list[Fragment], changelog_text: str) -> list[Entr
             n is not None
             and n in prs
             and BUG_LABEL in prs[n].labels
+            and not prs[n].excluded
             and n not in prs_with_fragment
             # already added, e.g. for a previous release candidate
             and not re.search(rf"#{n}\b", changelog_text)

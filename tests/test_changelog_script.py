@@ -86,6 +86,9 @@ def test_build(changelog, tmp_path, monkeypatch):
     write_fragment(tmp_path, "api.md", "api", "Changed\nthe API")
     commit(tmp_path, "Change the API (#6)")
     commit(tmp_path, "Refactor (#7)")
+    commit(tmp_path, "Fix CI (#8)")
+    write_fragment(tmp_path, "api.md", "api", "Changed\nthe public API")
+    commit(tmp_path, "Fix typo (#9)")
 
     def pr(number, title, author, *labels):
         return changelog.PullRequest(number, title, set(labels), author)
@@ -97,6 +100,8 @@ def test_build(changelog, tmp_path, monkeypatch):
         pr(5, "Improve foo", "bob"),
         pr(6, "Change the API", None),
         pr(7, "Refactor", "alice", "exclude from changelog"),
+        pr(8, "Fix CI", "alice", "bug", "exclude from changelog"),
+        pr(9, "Fix typo", "alice", "exclude from changelog"),
     ]
     monkeypatch.setattr(changelog, "fetch_merged_prs", lambda _: {p.number: p for p in prs})
     monkeypatch.setattr(
@@ -127,7 +132,7 @@ Release date: 2025-02-01
 
 ### API changes
 
-* Changed the API (#6)
+* Changed the public API (#6)
 
 
 """
