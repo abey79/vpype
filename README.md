@@ -188,14 +188,14 @@ curvy (circles, bezier curves, etc.) to lines made of small segments. _vpype_ do
 Detailed installation instructions are available in the [latest documentation](https://vpype.readthedocs.io/en/latest/install.html).
 
 TL;DR:
-- Python 3.14 is recommended, but *vpype* is also compatible with Python 3.12 and 3.13. 
-- *vpype* is published on the [Python Package Index](https://pypi.org) and can be installed using [pipx](https://pypa.github.io/pipx/):
+- Python 3.14 is recommended, but *vpype* is also compatible with Python 3.12 and 3.13.
+- *vpype* is published on the [Python Package Index](https://pypi.org) and can be installed with [uv](https://docs.astral.sh/uv/getting-started/installation/), which also downloads Python if needed:
   ```bash
-  pipx install "vpype[all]"
+  uv tool install --python 3.14 "vpype[all]"
   ```
 - A CLI-only version of *vpype* can be installed using the following command:
   ```bash
-  pipx install vpype
+  uv tool install --python 3.14 vpype
   ```
   This version does not include the [`show`](https://vpype.readthedocs.io/en/latest/reference.html#show) command but does not require some of the dependencies which are more difficult or impossible to install on some platforms (such as matplotlib, PySide6, and ModernGL).
 
