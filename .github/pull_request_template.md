@@ -1,15 +1,26 @@
-#### Description
+### Related
 
-_to be completed_
+<!-- Issues or PRs this relates to, e.g. "Fixes #123". Write "none" if there are none. -->
 
-#### Checklist
+### Why
 
-- [ ] feature/fix implemented
-- [ ] code formatting and`mypy` ok (`just lint`)
-- [ ] tests added/updated and `pytest` succeeds (`just test`)
-- [ ] documentation added/updated
+<!-- The problem this solves or the need it addresses. -->
+
+### What
+
+<!-- What changes, from the user's point of view first. Mention anything reviewers should look at closely. -->
+
+### Tests
+
+<!-- How this was tested: new or updated tests, and any manual checks (include commands, screenshots for viewer changes). -->
+
+### Checklist
+
+- [ ] `just lint` passes (ruff and mypy)
+- [ ] `just test` passes, with tests added/updated as needed
+- [ ] Changelog fragment added or edited in `changelog.d/` (not needed with the `bug` or `exclude from changelog` label)
+- [ ] Documentation added/updated, if needed:
     - [ ] command docstring and option/argument `help`
-    - [ ] README.md updated (Feature Overview)
-    - [ ] CHANGELOG.md updated
-    - [ ] added new command to `reference.rst`
-    - [ ] RTD doc updated and building with no error (`make clean && make html` in `docs/`)
+    - [ ] new command added to `docs/reference.rst`
+    - [ ] `README.md` updated (Feature Overview)
+    - [ ] docs build with no error (`just docs-build`)
