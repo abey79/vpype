@@ -148,8 +148,8 @@ def test_build_during_release_candidates(changelog, tmp_path, monkeypatch):
         prs[number] = changelog.PullRequest(number, title, set(labels), author)
         commit(tmp_path, f"{title} (#{number})")
 
-    def build(*args):
-        monkeypatch.setattr(sys, "argv", ["changelog.py", "build", "1.2.0", *args])
+    def build(version, *args):
+        monkeypatch.setattr(sys, "argv", ["changelog.py", "build", version, *args])
         assert changelog.main() == 0
         text = (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
         return text[text.index("## 1.2.0") : text.index("## 1.1.0")].rstrip()
@@ -169,7 +169,7 @@ Release date: UNRELEASED
 ### Bug fixes
 
 * Fix crash (#4, thanks to @bob)"""
-    assert build() == rc1
+    assert build("1.2.0rc1") == rc1
     merge_pr(5, "Prepare 1.2.0rc1", None)
     git(tmp_path, "tag", "1.2.0rc1")
 
@@ -179,11 +179,11 @@ Release date: UNRELEASED
     merge_pr(7, "Fix hang", None, "bug")
     rc2 = rc1.replace("@alice)", "@alice)\n* Added `--bar` to `foo` (#6, thanks to @carol)")
     rc2 += "\n* Fix hang (#7)"
-    assert build("--date", "2025-03-01") == rc2.replace("UNRELEASED", "2025-03-01")
+    assert build("1.2.0rc2", "--date", "2025-03-01") == rc2.replace("UNRELEASED", "2025-03-01")
     merge_pr(8, "Prepare 1.2.0rc2", None)
 
     # final release: nothing new, only the date changes
-    assert build("--date", "2025-03-08") == rc2.replace("UNRELEASED", "2025-03-08")
+    assert build("1.2.0", "--date", "2025-03-08") == rc2.replace("UNRELEASED", "2025-03-08")
 
 
 def test_build_creates_missing_section(changelog):
@@ -214,3 +214,10 @@ def test_check_rejects_malformed_fragment(
     monkeypatch.setattr(sys, "argv", ["changelog.py", "check"])
     assert changelog.main() == 1
     assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("args", [["1.2"], ["1.2.0", "--date", "tomorrow"]])
+def test_build_rejects_invalid_arguments(changelog, monkeypatch, args):
+    monkeypatch.setattr(sys, "argv", ["changelog.py", "build", *args])
+    with pytest.raises(SystemExit):
+        changelog.main()

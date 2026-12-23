@@ -11,7 +11,8 @@ entries are kept as they are, and new ones are added.
 
 Usage:
     python scripts/changelog.py check
-    python scripts/changelog.py build 1.16.0 --dry-run
+    python scripts/changelog.py build 1.16.0rc1 --dry-run
+    python scripts/changelog.py build 1.16.0rc1
     python scripts/changelog.py build 1.16.0 --date 2027-01-15
 """
 
@@ -23,6 +24,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -102,6 +104,14 @@ def _join_names(names: list[str]) -> str:
     if len(names) <= 2:
         return " and ".join(names)
     return ", ".join(names[:-1]) + ", and " + names[-1]
+
+
+def release_version(version: str) -> str:
+    """Return the final version, e.g. `1.16.0` for `1.16.0rc1`."""
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)(?:(?:a|b|rc)\d+)?", version)
+    if match is None:
+        raise argparse.ArgumentTypeError(f"invalid version: {version!r}")
+    return match.group(1)
 
 
 def fragment_paths() -> list[Path]:
@@ -240,7 +250,7 @@ def collect_entries(fragments: list[Fragment], changelog_text: str) -> list[Entr
 
 
 def merge_into_changelog(
-    changelog_text: str, version: str, entries: list[Entry], date: str | None
+    changelog_text: str, version: str, entries: list[Entry], release_date: date | None
 ) -> tuple[str, str]:
     """Merge the entries into the section of `version`, creating it if needed.
 
@@ -293,9 +303,10 @@ def merge_into_changelog(
     blocks = [(heading, body) for heading, body in blocks if body]
 
     preamble = strip(preamble)
-    if date is not None:
+    if release_date is not None:
         preamble = [
-            re.sub(r"^Release date: .*", f"Release date: {date}", line) for line in preamble
+            re.sub(r"^Release date: .*", f"Release date: {release_date}", line)
+            for line in preamble
         ]
     rendered = [*preamble, ""]
     for heading, body in blocks:
@@ -351,8 +362,14 @@ def main() -> int:
     check.set_defaults(func=cmd_check)
 
     build = sub.add_parser("build", help="assemble the fragments into CHANGELOG.md")
-    build.add_argument("version", help="version being released, e.g. 1.16.0")
-    build.add_argument("--date", help="release date to set (YYYY-MM-DD)")
+    build.add_argument(
+        "version",
+        type=release_version,
+        help="version being released, e.g. 1.16.0rc1 (added to the 1.16.0 section)",
+    )
+    build.add_argument(
+        "--date", type=date.fromisoformat, help="release date to set (YYYY-MM-DD)"
+    )
     build.add_argument(
         "--dry-run", action="store_true", help="print the release section, change nothing"
     )
