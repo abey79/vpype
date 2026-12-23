@@ -88,7 +88,7 @@ build-backend = "uv_build"
 module-name = ["vpype", "vpype_cli", "vpype_viewer"]
 module-root = ""
 # uv_build does not honor .gitignore
-source-exclude = [".DS_Store", ".mypy_cache"]
+source-exclude = [".DS_Store", ".*_cache"]
 
 [tool.pytest.ini_options]
 addopts = "--mpl --mpl-baseline-path tests/data/baseline --benchmark-disable"
