@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -240,3 +241,61 @@ def test_build_reports_command_failure(
     assert message in capsys.readouterr().err
     assert (tmp_path / "changelog.d" / "foo.md").exists()
     assert (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8") == CHANGELOG
+
+
+def test_fetch_merged_prs(changelog, monkeypatch):
+    def gh_pr(number, login, is_bot, *labels):
+        return {
+            "number": number,
+            "title": f"PR {number}",
+            "labels": [{"name": label} for label in labels],
+            "author": {"login": login, "is_bot": is_bot},
+        }
+
+    output = [
+        gh_pr(1, "alice", False, "bug", "viewer"),
+        gh_pr(2, "abey79", False),
+        gh_pr(3, "app/dependabot", True),
+    ]
+    run = changelog._run
+    monkeypatch.setattr(
+        changelog,
+        "_run",
+        lambda *cmd: json.dumps(output) if cmd[0] == "gh" else run(*cmd),
+    )
+    assert changelog.fetch_merged_prs("1.0.0") == {
+        1: changelog.PullRequest(1, "PR 1", {"bug", "viewer"}, "alice"),
+        2: changelog.PullRequest(2, "PR 2", set(), None),
+        3: changelog.PullRequest(3, "PR 3", set(), None),
+    }
+
+
+def test_build_dry_run(changelog, tmp_path, monkeypatch, capsys):
+    write_fragment(tmp_path, "foo.md", "feature", "Added `foo`")
+    monkeypatch.setattr(changelog, "fetch_merged_prs", lambda _: {})
+    monkeypatch.setattr(sys, "argv", ["changelog.py", "build", "1.1.0", "--dry-run"])
+    assert changelog.main() == 0
+    captured = capsys.readouterr()
+    assert "* Added `foo`\n" in captured.out
+    assert "not part of any merged PR" in captured.err
+    assert (tmp_path / "changelog.d" / "foo.md").exists()
+    assert (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8") == CHANGELOG
+
+
+def test_build_rejects_malformed_fragment(changelog, tmp_path, monkeypatch, capsys):
+    write_fragment(tmp_path, "bad.md", "nope", "Added `foo`")
+    monkeypatch.setattr(sys, "argv", ["changelog.py", "build", "1.1.0"])
+    assert changelog.main() == 1
+    assert "changelog.d/bad.md: unknown type" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (["@a"], "@a"),
+        (["@a", "@b"], "@a and @b"),
+        (["@a", "@b", "@c"], "@a, @b, and @c"),
+    ],
+)
+def test_join_names(changelog, names, expected):
+    assert changelog._join_names(names) == expected
