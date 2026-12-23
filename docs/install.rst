@@ -47,11 +47,13 @@ Once ``uv`` is installed, use ``uv tool install`` to install *vpype*. The packag
 
 The quotes are required by some shells.
 
+If you previously installed *vpype* with ``pipx``, uninstall it first::
+
+  pipx uninstall vpype
+
 
 Verifying the installation
 ==========================
-
-.. highlight:: bash
 
 *vpype* should now be installed and ready to use. You may check that it is fully functional by checking its version or displaying some random lines::
 
@@ -59,10 +61,18 @@ Verifying the installation
   vpype random show
 
 
+Installing plug-ins
+===================
+
+:ref:`Plug-ins <plugins>` must be installed together with *vpype*, using the ``--with`` option::
+
+  uv tool install --python 3.14 "vpype[all]" --with vpype-gcode --with hatched
+
+Always list all the plug-ins you need, as the ones which are not listed are removed. This replaces the ``pipx inject`` command mentioned in the documentation of some plug-ins.
+
+
 Raspberry Pi
 ============
-
-.. highlight:: bash
 
 Full installation including the viewer on the Raspberry Pi is no longer supported. Expert users may succeed with ``uv tool install --python 3.14 "vpype[all]"``. Also, the new viewer requires OpenGL 3.3, which the Raspberry Pi does not support. The classic viewer should work correctly::
 
@@ -73,8 +83,6 @@ Installing the CLI-only version described in the next section is easier and shou
 
 CLI-only install
 ================
-
-.. highlight:: bash
 
 For special cases where the :ref:`cmd_show` is not needed and dependencies such as matplotlib, PySide6, or ModernGL are difficult to install, a CLI-only version of *vpype* can be installed using this command::
 
