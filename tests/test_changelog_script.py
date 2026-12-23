@@ -202,6 +202,9 @@ def test_build_creates_missing_section(changelog):
         ("---\ntype: nope\n---\nAdded foo\n", "unknown type"),
         ("---\ntype: misc\npr: 3\n---\nAdded foo\n", "only `type`"),
         ("---\ntype: misc\n---\n", "empty"),
+        ("---\ntype: misc\n---\n* Added foo\n", "plain text"),
+        ("---\ntype: misc\n---\nAdded foo:\n* one\n* two\n", "blank line"),
+        ("---\ntype: misc\n---\nAdded foo:\n```\nfoo\n```\n", "blank line"),
     ],
 )
 def test_check_rejects_malformed_fragment(

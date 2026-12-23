@@ -44,6 +44,9 @@ NO_ACKNOWLEDGEMENT = {"abey79"}
 
 # TODO(#894): remove after 1.16.0
 PLACEHOLDER = "* ..."
+PARAGRAPH_BREAK_RE = re.compile(r"\n(?:[ \t]*\n)+")
+# list items, headings, and code fences
+BLOCK_START_RE = re.compile(r"^\s*(?:(?:[*+-]|\d+[.)]|#+)\s|```|~~~)", re.MULTILINE)
 PR_SUBJECT_RE = re.compile(r"\(#(\d+)\)$|^Merge pull request #(\d+) ")
 
 
@@ -80,7 +83,7 @@ class Entry:
 
     def render(self) -> list[str]:
         """Render as a bullet, with any extra paragraphs indented below it."""
-        first, *rest = self.text.split("\n\n", 1)
+        first, *rest = PARAGRAPH_BREAK_RE.split(self.text, maxsplit=1)
         refs = [f"#{n}" for n in self.prs]
         if self.authors:
             refs.append("thanks to " + _join_names([f"@{a}" for a in self.authors]))
@@ -90,7 +93,7 @@ class Entry:
         lines = [bullet]
         if rest:
             lines.append("")
-            lines += [f"  {line}" if line else "" for line in rest[0].splitlines()]
+            lines += [f"  {line}" if line.strip() else "" for line in rest[0].splitlines()]
             lines.append("")
         return lines
 
@@ -130,6 +133,14 @@ def parse_fragment(path: Path) -> Fragment:
     text = match.group(2).strip()
     if not text:
         raise ChangelogError(f"{path.name}: the entry text is empty")
+    if BLOCK_START_RE.match(text):
+        raise ChangelogError(
+            f"{path.name}: must start with plain text, not a list, heading, or code block"
+        )
+    if BLOCK_START_RE.search(PARAGRAPH_BREAK_RE.split(text, maxsplit=1)[0]):
+        raise ChangelogError(
+            f"{path.name}: add a blank line between the first paragraph and what follows"
+        )
     return Fragment(path=path, type=meta["type"], text=text)
 
 
