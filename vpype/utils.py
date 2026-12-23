@@ -65,7 +65,7 @@ PAGE_SIZES = {
     "a0": _mm_to_px(841.0, 1189.0),
     "letter": _mm_to_px(215.9, 279.4),
     "legal": _mm_to_px(215.9, 355.6),
-    "executive": _mm_to_px(185.15, 266.7),
+    "executive": _mm_to_px(184.15, 266.7),
     "tabloid": _mm_to_px(279.4, 431.8),
 }
 

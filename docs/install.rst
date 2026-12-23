@@ -9,7 +9,7 @@ This page explain how to install *vpype* for end-users. If you intend to develop
 
 .. note::
 
-  *vpype* is compatible with Python 3.11, 3.12, and 3.13.
+  The recommended Python version is 3.14. *vpype* is also compatible with Python 3.12 and 3.13.
 
 The recommended way to install *vpype* is with `uv`_, a fast Python package and project manager that can also manage Python installations and install standalone tools (similar to ``pipx``). With ``uv tool install``, you do not need to install Python yourself: ``uv`` will download a suitable pre-built Python interpreter automatically and isolate *vpype* in its own environment.
 
@@ -53,7 +53,7 @@ macOS and Linux (bash, zsh)
 
 ::
 
-  uv tool install --python 3.13 "vpype[all]"
+  uv tool install --python 3.14 "vpype[all]"
 
 
 Windows (cmd.exe)
@@ -63,7 +63,7 @@ Windows (cmd.exe)
 
 ::
 
-  uv tool install --python 3.13 vpype[all]
+  uv tool install --python 3.14 vpype[all]
 
 
 Windows (PowerShell)
@@ -73,7 +73,7 @@ Windows (PowerShell)
 
 ::
 
-  uv tool install --python 3.13 "vpype[all]"
+  uv tool install --python 3.14 "vpype[all]"
 
 
 Verifying the installation
@@ -92,7 +92,7 @@ Raspberry Pi
 
 .. highlight:: bash
 
-Full installation including the viewer on the Raspberry Pi is no longer supported. Expert users may succeed with ``uv tool install --python 3.13 "vpype[all]"``. Also, the new viewer requires OpenGL 3.3, which the Raspberry Pi does not support. The classic viewer should work correctly::
+Full installation including the viewer on the Raspberry Pi is no longer supported. Expert users may succeed with ``uv tool install --python 3.14 "vpype[all]"``. Also, the new viewer requires OpenGL 3.3, which the Raspberry Pi does not support. The classic viewer should work correctly::
 
   vpype [...] show --classic
 
@@ -106,13 +106,12 @@ CLI-only install
 
 For special cases where the :ref:`cmd_show` is not needed and dependencies such as matplotlib, PySide6, or ModernGL are difficult to install, a CLI-only version of *vpype* can be installed using this command::
 
-  uv tool install vpype
+  uv tool install --python 3.14 vpype
 
 Note the missing ``[all]`` compared the instructions above. Since there are no square brackets, no quoting is required on any shell.
 
 
 .. _pip: https://pip.pypa.io/en/stable
 .. _uv: https://docs.astral.sh/uv/
-.. _MacPorts: https://www.macports.org
 .. _PyPI: https://pypi.org
 .. _venv: https://docs.python.org/3/library/venv.html
