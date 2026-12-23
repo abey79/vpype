@@ -221,3 +221,22 @@ def test_build_rejects_invalid_arguments(changelog, monkeypatch, args):
     monkeypatch.setattr(sys, "argv", ["changelog.py", "build", *args])
     with pytest.raises(SystemExit):
         changelog.main()
+
+
+@pytest.mark.parametrize(
+    ("command", "message"),
+    [
+        ([sys.executable, "-c", "import sys; sys.exit('bad token')"], "bad token"),
+        (["this-command-does-not-exist"], "not installed"),
+    ],
+)
+def test_build_reports_command_failure(
+    changelog, tmp_path, monkeypatch, capsys, command, message
+):
+    write_fragment(tmp_path, "foo.md", "feature", "Added `foo`")
+    monkeypatch.setattr(changelog, "fetch_merged_prs", lambda _: changelog._run(*command))
+    monkeypatch.setattr(sys, "argv", ["changelog.py", "build", "1.1.0"])
+    assert changelog.main() == 1
+    assert message in capsys.readouterr().err
+    assert (tmp_path / "changelog.d" / "foo.md").exists()
+    assert (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8") == CHANGELOG

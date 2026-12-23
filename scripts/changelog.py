@@ -123,41 +123,59 @@ def parse_fragment(path: Path) -> Fragment:
     content = path.read_text(encoding="utf-8")
     match = re.fullmatch(r"---\n(.*?)\n---\n(.*)", content, re.DOTALL)
     if match is None:
-        raise ChangelogError(f"{path.name}: must start with a `---` frontmatter block")
+        raise ChangelogError(
+            f"changelog.d/{path.name}: must start with a `---` frontmatter block"
+        )
 
     meta = {}
     for line in match.group(1).splitlines():
         key, sep, value = line.partition(":")
         if not sep:
-            raise ChangelogError(f"{path.name}: invalid frontmatter line: {line!r}")
+            raise ChangelogError(
+                f"changelog.d/{path.name}: invalid frontmatter line: {line!r}"
+            )
         meta[key.strip()] = value.split("#", 1)[0].strip()
 
     if set(meta) != {"type"}:
-        raise ChangelogError(f"{path.name}: frontmatter must contain only `type`")
+        raise ChangelogError(f"changelog.d/{path.name}: frontmatter must contain only `type`")
     if meta["type"] not in SECTIONS:
         raise ChangelogError(
-            f"{path.name}: unknown type {meta['type']!r}, expected one of: "
+            f"changelog.d/{path.name}: unknown type {meta['type']!r}, expected one of: "
             + ", ".join(SECTIONS)
         )
 
     text = match.group(2).strip()
     if not text:
-        raise ChangelogError(f"{path.name}: the entry text is empty")
+        raise ChangelogError(f"changelog.d/{path.name}: the entry text is empty")
     if BLOCK_START_RE.match(text):
         raise ChangelogError(
-            f"{path.name}: must start with plain text, not a list, heading, or code block"
+            f"changelog.d/{path.name}: must start with plain text, "
+            "not a list, heading, or code block"
         )
     if BLOCK_START_RE.search(PARAGRAPH_BREAK_RE.split(text, maxsplit=1)[0]):
         raise ChangelogError(
-            f"{path.name}: add a blank line between the first paragraph and what follows"
+            f"changelog.d/{path.name}: add a blank line between "
+            "the first paragraph and what follows"
         )
     return Fragment(path=path, type=meta["type"], text=text)
 
 
+def _run(*command: str) -> str:
+    """Run a command and return its output, raising `ChangelogError` if it fails."""
+    try:
+        return subprocess.run(
+            command, cwd=ROOT, check=True, capture_output=True, encoding="utf-8"
+        ).stdout
+    except FileNotFoundError as exc:
+        raise ChangelogError(f"`{command[0]}` is not installed") from exc
+    except subprocess.CalledProcessError as exc:
+        raise ChangelogError(
+            f"`{' '.join(command[:3])}` failed: {exc.stderr.strip()}"
+        ) from exc
+
+
 def _git(*args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=ROOT, check=True, capture_output=True, text=True
-    ).stdout
+    return _run("git", *args)
 
 
 def last_release_tag() -> str:
@@ -175,16 +193,13 @@ def pr_number(subject: str) -> int | None:
 def fetch_merged_prs(since_tag: str) -> dict[int, PullRequest]:
     """Fetch the PRs merged since `since_tag` with a single `gh` call."""
     since = _git("log", "-1", "--format=%cs", since_tag).strip()
-    result = subprocess.run(
-        [
-            "gh", "pr", "list", "--state", "merged", "--limit", "1000",
-            "--search", f"merged:>={since}",
-            "--json", "number,title,labels,author",
-        ],
-        cwd=ROOT, check=True, capture_output=True, text=True,
+    output = _run(
+        "gh", "pr", "list", "--state", "merged", "--limit", "1000",
+        "--search", f"merged:>={since}",
+        "--json", "number,title,labels,author",
     )  # fmt: skip
     prs = {}
-    for data in json.loads(result.stdout):
+    for data in json.loads(output):
         login = data["author"]["login"]
         acknowledged = not data["author"]["is_bot"] and login not in NO_ACKNOWLEDGEMENT
         prs[data["number"]] = PullRequest(
@@ -325,17 +340,12 @@ def cmd_check(_: argparse.Namespace) -> int:
         except ChangelogError as exc:
             errors.append(str(exc))
     for error in errors:
-        print(f"error: changelog.d/{error}", file=sys.stderr)
+        print(f"error: {error}", file=sys.stderr)
     return 1 if errors else 0
 
 
 def cmd_build(args: argparse.Namespace) -> int:
-    try:
-        fragments = [parse_fragment(path) for path in fragment_paths()]
-    except ChangelogError as exc:
-        print(f"error: changelog.d/{exc}", file=sys.stderr)
-        return 1
-
+    fragments = [parse_fragment(path) for path in fragment_paths()]
     changelog_text = CHANGELOG.read_text(encoding="utf-8")
     entries = collect_entries(fragments, changelog_text)
     new_text, section = merge_into_changelog(changelog_text, args.version, entries, args.date)
@@ -376,7 +386,11 @@ def main() -> int:
     build.set_defaults(func=cmd_build)
 
     args = parser.parse_args()
-    return args.func(args)
+    try:
+        return args.func(args)
+    except ChangelogError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
