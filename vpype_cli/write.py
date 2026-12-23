@@ -247,13 +247,32 @@ def write(
             set_date=not dont_set_date,
         )
     elif file_format == "hpgl":
-        if not page_size:
-            config = vp.config_manager.get_plotter_config(device)
-            if config is not None:
-                paper_config = config.paper_config_from_size(document.page_size)
-            else:
-                paper_config = None
+        plotter_config = vp.config_manager.get_plotter_config(device)
+        if plotter_config is None:
+            if device is None:
+                device = vp.config_manager.get_command_config("write").get(
+                    "default_hpgl_device"
+                )
+            available = ", ".join(vp.config_manager.get_plotter_list())
+            if device is None:
+                raise click.BadParameter(
+                    "no plotter device specified, use the `--device` option or set "
+                    f"`default_hpgl_device` in the config (available devices: {available})"
+                )
+            raise click.BadParameter(
+                f"no configuration available for plotter device '{device}' (available "
+                f"devices: {available})"
+            )
 
+        if page_size:
+            if plotter_config.paper_config(page_size) is None:
+                available = ", ".join(pc.name for pc in plotter_config.paper_configs)
+                raise click.BadParameter(
+                    f"no configuration available for paper size '{page_size}' with plotter "
+                    f"'{plotter_config.name}' (available paper sizes: {available})"
+                )
+        else:
+            paper_config = plotter_config.paper_config_from_size(document.page_size)
             if paper_config and document.page_size is not None:
                 page_size = paper_config.name
                 landscape = document.page_size[0] > document.page_size[1]
