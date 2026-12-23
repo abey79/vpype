@@ -10,7 +10,7 @@
 ![Test](https://img.shields.io/github/actions/workflow/status/abey79/vpype/python-lint-tests.yml?branch=master)
 [![codecov](https://codecov.io/gh/abey79/vpype/branch/master/graph/badge.svg?token=CE7FD9D6XO)](https://codecov.io/gh/abey79/vpype)
 [![Documentation Status](https://img.shields.io/readthedocs/vpype?label=Read%20the%20Docs&logo=read-the-docs)](https://vpype.readthedocs.io/en/latest/?badge=latest)
-[![Code style: Black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 _vpype_ is the Swiss-Army-knife command-line tool for plotter vector graphics.
 
@@ -314,7 +314,7 @@ and much more.
 
 Contributions to this project are welcome and do not necessarily require software development skills! Check the
 [Contributing section](https://vpype.readthedocs.io/en/latest/contributing.html) of the documentation for more
-information.  
+information. The same content is also available in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 
 ## License
