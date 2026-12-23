@@ -26,13 +26,16 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 ROOT = Path(__file__).resolve().parent.parent
 FRAGMENT_DIR = ROOT / "changelog.d"
 CHANGELOG = ROOT / "CHANGELOG.md"
 
-# Fragment `type` → CHANGELOG.md heading, in the order the headings appear.
-SECTIONS = {
+EntryType = Literal["feature", "bugfix", "api", "misc"]
+
+# CHANGELOG.md heading of each entry type, in the order the headings appear.
+SECTIONS: dict[EntryType, str] = {
     "feature": "New features and improvements",
     "bugfix": "Bug fixes",
     "api": "API changes",
@@ -59,7 +62,7 @@ class ChangelogError(Exception):
 @dataclass
 class Fragment:
     path: Path
-    type: str
+    type: EntryType
     text: str
 
 
@@ -77,7 +80,7 @@ class PullRequest:
 
 @dataclass
 class Entry:
-    type: str
+    type: EntryType
     text: str
     order: int  # position of the first commit in the release range, for sorting
     prs: list[int] = field(default_factory=list)
@@ -138,7 +141,8 @@ def parse_fragment(path: Path) -> Fragment:
 
     if set(meta) != {"type"}:
         raise ChangelogError(f"changelog.d/{path.name}: frontmatter must contain only `type`")
-    if meta["type"] not in SECTIONS:
+    entry_type = next((t for t in SECTIONS if t == meta["type"]), None)
+    if entry_type is None:
         raise ChangelogError(
             f"changelog.d/{path.name}: unknown type {meta['type']!r}, expected one of: "
             + ", ".join(SECTIONS)
@@ -157,7 +161,7 @@ def parse_fragment(path: Path) -> Fragment:
             f"changelog.d/{path.name}: add a blank line between "
             "the first paragraph and what follows"
         )
-    return Fragment(path=path, type=meta["type"], text=text)
+    return Fragment(path=path, type=entry_type, text=text)
 
 
 def _run(*command: str) -> str:
@@ -217,7 +221,7 @@ def collect_entries(fragments: list[Fragment], changelog_text: str) -> list[Entr
     order = {sha: i for i, (sha, _, _) in enumerate(c.partition(" ") for c in commits)}
     prs = fetch_merged_prs(tag)
 
-    def make_entry(type_: str, text: str, pr_numbers: list[int], first: int) -> Entry:
+    def make_entry(type_: EntryType, text: str, pr_numbers: list[int], first: int) -> Entry:
         authors = []
         for n in pr_numbers:
             author = prs[n].author if n in prs else None
