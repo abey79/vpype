@@ -21,6 +21,8 @@ Describe what changes for users, in the past tense. Do not add the PR number or 
 If a PR builds on an unreleased change, edit the existing fragment instead of adding one: all the PRs will be listed.
 Do not rename existing fragments, as their earlier PRs would no longer be listed.
 
+Fragments are deleted once a release candidate includes them. To change such an entry, edit it directly in `CHANGELOG.md` and add the PR number by hand. The PR then needs the `exclude from changelog` label.
+
 A PR needs no fragment if a maintainer sets one of these labels:
 
 * `bug`: the PR title is used as the changelog entry

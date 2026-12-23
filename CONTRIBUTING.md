@@ -88,6 +88,6 @@ type: feature
 Added a `lineshuffle` command to randomize the plotting order of lines
 ```
 
-The type is one of `feature`, `bugfix`, `api`, or `misc`. The PR number and contributor acknowledgement are added automatically at release time. See [`changelog.d/README.md`](https://github.com/abey79/vpype/blob/master/changelog.d/README.md) for details, including the labels that maintainers can set when no fragment is needed.
+The type is one of `feature`, `bugfix`, `api`, or `misc`. The PR number and contributor acknowledgement are added automatically at release time. See [`changelog.d/README.md`](https://github.com/abey79/vpype/blob/master/changelog.d/README.md) for details, including the labels that maintainers can set when no fragment is needed, and how to change an entry during the release candidate phase.
 
 Maintainers assemble the fragments into `CHANGELOG.md` when making a release (see [`RELEASE.md`](https://github.com/abey79/vpype/blob/master/RELEASE.md)).
