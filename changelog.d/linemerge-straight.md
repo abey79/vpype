@@ -2,4 +2,4 @@
 type: feature
 ---
 
-The `linemerge` command now prefers straight continuations when multiple endpoints are within tolerance.
+Improved `linemerge` to prefer straight continuations when multiple endpoints are within tolerance, and to try the next suitable line with `--no-flip` when the closest one would need flipping
