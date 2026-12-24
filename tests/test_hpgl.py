@@ -311,6 +311,22 @@ def test_hpgl_builtin_plotter_unit_length(device, units_per_inch):
     assert pc.plotter_unit_length * units_per_inch == pytest.approx(96, rel=1e-4)
 
 
+@pytest.mark.parametrize("device", vp.config_manager.get_plotter_list())
+def test_hpgl_builtin_device_config(device):
+    assert vp.config_manager.get_plotter_config(device).paper_configs
+
+
+@pytest.mark.parametrize(
+    ("page_size", "expected_name"),
+    [("a4", "a4"), ("a3", "a3"), ("a6", None)],
+)
+def test_hpgl_paper_config_from_size_skips_flex(page_size, expected_name):
+    # The designmate's first papers have no size of their own.
+    plotter_config = vp.config_manager.get_plotter_config("designmate")
+    pc = plotter_config.paper_config_from_size(vp.PAGE_SIZES[page_size])
+    assert (pc.name if pc else None) == expected_name
+
+
 def test_hpgl_paper_size_inference(runner):
     res = runner.invoke(
         cli, "rect 5cm 5cm 5cm 5cm pagesize a4 write --absolute -f hpgl -d hp7475a -"
