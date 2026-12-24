@@ -353,6 +353,7 @@ def test_hpgl_paper_size_inference_fail(runner):
         ("", "-d doesntexist", ["plotter device 'doesntexist'", "hp7475a"]),
         ("", "-d doesntexist -p a4", ["plotter device 'doesntexist'", "hp7475a"]),
         ("", "-d hp7475a -p a5", ["paper size 'a5'", "'hp7475a'", "a4, a3, a, b"]),
+        ("", "-d hp7440a -p a5", ["paper size 'a5'", "'HP 7440a (hp7440a)'"]),
         ("default_hpgl_device = 'nope'", "-p a4", ["plotter device 'nope'", "hp7475a"]),
         ("default_hpgl_device = 'hp7475a'", "-p a5", ["paper size 'a5'", "'hp7475a'"]),
     ],
@@ -380,6 +381,17 @@ def test_hpgl_missing_config_error(
         assert text in message
     assert "None" not in message
     assert not output.exists()
+
+
+def test_hpgl_flex_no_pagesize_error(runner, simple_printer_config):
+    res = runner.invoke(
+        cli,
+        ["-c", simple_printer_config]
+        + "line 1 1 2 4 write -f hpgl -d simple -p simple_flex_portrait -".split(),
+    )
+
+    assert res.exit_code == 2
+    assert "paper size must be set using" in " ".join(res.stderr.split())
 
 
 def test_hpgl_relative_no_aliasing(runner):
