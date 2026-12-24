@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import colorsys
 import dataclasses
 import pathlib
 import re
@@ -7,18 +8,21 @@ import re
 import svgelements
 
 _CSS_NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?%?"
-_CSS_RGB_PATTERN = (
-    rf"^\s*rgba?\(\s*({_CSS_NUM})\s+({_CSS_NUM})\s+({_CSS_NUM})\s*"
-    rf"(?:/\s*({_CSS_NUM})\s*)?\)\s*$"
+_CSS_COLOR_RE = re.compile(
+    rf"\s*(rgb|hsl)a?\(\s*({_CSS_NUM})(?:deg)?\s+({_CSS_NUM})\s+({_CSS_NUM})\s*"
+    rf"(?:/\s*({_CSS_NUM})\s*)?\)\s*",
+    re.IGNORECASE,
 )
-_CSS_RGB_SPACE_RE = re.compile(_CSS_RGB_PATTERN, re.IGNORECASE)
 
 
-def _parse_css_rgb(value: str) -> tuple[int, int, int, int] | None:
-    """Parse the CSS Color Level 4 space-separated ``rgb()`` syntax (e.g.
-    ``rgb(50% 25% 100% / 0.5)``), unsupported by svgelements. Returns 0-255 RGBA or None.
+def _parse_css_color(value: str) -> tuple[int, int, int, int] | None:
+    """Parse the space-separated ``rgb()`` and ``hsl()`` CSS syntax, e.g.
+    ``rgb(50% 25% 100% / 0.5)``, which svgelements reads as black.
+
+    Returns:
+        RGBA values in the 0-255 range, or None if ``value`` uses another syntax
     """
-    mo = _CSS_RGB_SPACE_RE.match(value)
+    mo = _CSS_COLOR_RE.fullmatch(value)
     if mo is None:
         return None
 
@@ -28,8 +32,13 @@ def _parse_css_rgb(value: str) -> tuple[int, int, int, int] | None:
     def _clamp(v: float) -> int:
         return round(min(max(v, 0.0), 255.0))
 
-    r, g, b = (_clamp(_num(mo[i], 255)) for i in (1, 2, 3))
-    a = 255 if mo[4] is None else _clamp(_num(mo[4], 1) * 255)
+    if mo[1].lower() == "hsl":
+        hue = _num(mo[2], 360) / 360 % 1
+        sat, light = (min(max(float(mo[i].rstrip("%")) / 100, 0.0), 1.0) for i in (3, 4))
+        r, g, b = (_clamp(v * 255) for v in colorsys.hls_to_rgb(hue, light, sat))
+    else:
+        r, g, b = (_clamp(_num(mo[i], 255)) for i in (2, 3, 4))
+    a = 255 if mo[5] is None else _clamp(_num(mo[5], 1) * 255)
     return r, g, b, a
 
 
@@ -69,7 +78,7 @@ class Color:
         if isinstance(red, svgelements.Color | Color):
             svgc = red
         elif isinstance(red, str):
-            css_rgba = _parse_css_rgb(red)
+            css_rgba = _parse_css_color(red)
             if css_rgba is not None:
                 red, green, blue, alpha = css_rgba
             else:

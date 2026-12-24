@@ -32,7 +32,7 @@ from .metadata import (
     METADATA_SVG_ATTRIBUTES_WHITELIST,
     METADATA_SVG_NAMESPACES,
     Color,
-    _parse_css_rgb,
+    _parse_css_color,
 )
 from .model import Document, LineCollection
 from .utils import UNITS
@@ -98,21 +98,15 @@ _NAMESPACED_PROPERTY_RE = re.compile(r"{([-a-zA-Z0-9@:%._+~#=/]+)}([a-zA-Z_][a-z
 
 
 def _stroke_color(elem: svgelements.Shape) -> Color:
-    """Stroke color of *elem*; CSS Color 4 ``rgb(R G B / A)`` (black in svgelements) is read
-    from the raw value, and ``stroke-opacity`` replaces alpha as svgelements does.
-    """
+    """Returns the stroke color, including for CSS syntaxes unsupported by svgelements."""
     value = elem.values.get("stroke")
-    css_rgba = _parse_css_rgb(value) if isinstance(value, str) else None
+    css_rgba = _parse_css_color(value) if isinstance(value, str) else None
     if css_rgba is None:
         return Color(elem.stroke)
-    stroke = svgelements.Color(*css_rgba)
-    opacity = elem.values.get("stroke-opacity")
-    if opacity is not None:
-        try:
-            stroke.opacity = float(opacity)
-        except ValueError:
-            pass
-    return Color(stroke)
+
+    # as svgelements does for other syntaxes, `stroke-opacity` replaces the color's own alpha
+    alpha = elem.stroke.alpha if "stroke-opacity" in elem.values else css_rgba[3]
+    return Color(*css_rgba[:3], alpha)
 
 
 def _extract_metadata_from_element(

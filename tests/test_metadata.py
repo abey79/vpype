@@ -22,6 +22,9 @@ def test_metadata_color():
         ("rgb(255 0 128)", vp.Color(255, 0, 128, 255)),
         ("rgb(100% 0% 50% / 50%)", vp.Color(255, 0, 128, 128)),
         ("rgba(0 0 255 / 1)", vp.Color(0, 0, 255, 255)),
+        ("hsl(120 100% 50%)", vp.Color(0, 255, 0, 255)),
+        ("hsl(-120deg 100% 25% / 0.5)", vp.Color(0, 0, 128, 128)),
+        ("hsla(390 50% 25% / 50%)", vp.Color(96, 64, 32, 128)),
     ],
 )
 def test_metadata_color_css_space_syntax(css, expected):
