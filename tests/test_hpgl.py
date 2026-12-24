@@ -361,6 +361,55 @@ def test_hpgl_paper_size_inference_fail(runner):
     assert res.stdout.strip() == ""
 
 
+@pytest.mark.parametrize(
+    ("config", "write_opts", "expected"),
+    [
+        ("", "", ["no plotter device specified", "--device", "hp7475a"]),
+        ("", "-p a4", ["no plotter device specified", "--device", "hp7475a"]),
+        ("", "-d doesntexist", ["plotter device 'doesntexist'", "hp7475a"]),
+        ("", "-d doesntexist -p a4", ["plotter device 'doesntexist'", "hp7475a"]),
+        ("", "-d hp7475a -p a5", ["paper size 'a5'", "'hp7475a'", "a4, a3, a, b"]),
+        ("", "-d hp7440a -p a5", ["paper size 'a5'", "'HP 7440a (hp7440a)'"]),
+        ("default_hpgl_device = 'nope'", "-p a4", ["plotter device 'nope'", "hp7475a"]),
+        ("default_hpgl_device = 'hp7475a'", "-p a5", ["paper size 'a5'", "'hp7475a'"]),
+    ],
+)
+def test_hpgl_missing_config_error(
+    runner, monkeypatch, tmp_path, config_file_factory, config, write_opts, expected
+):
+    # ignore any default device set by ~/.vpype.toml or by another test
+    monkeypatch.setattr(
+        vp.config_manager, "_config", {"device": dict(vp.config_manager.config["device"])}
+    )
+    config_file = config_file_factory(f"[command.write]\n{config}\n")
+    output = tmp_path / "output.hpgl"
+
+    res = runner.invoke(
+        cli,
+        ["-c", config_file, *"rect 0 0 5cm 5cm write -f hpgl".split()]
+        + [*write_opts.split(), str(output)],
+    )
+
+    message = " ".join(res.stderr.split())
+    assert res.exit_code == 2
+    assert isinstance(res.exception, SystemExit)  # reported by click, no traceback
+    for text in expected:
+        assert text in message
+    assert "None" not in message
+    assert not output.exists()
+
+
+def test_hpgl_flex_no_pagesize_error(runner, simple_printer_config):
+    res = runner.invoke(
+        cli,
+        ["-c", simple_printer_config]
+        + "line 1 1 2 4 write -f hpgl -d simple -p simple_flex_portrait -".split(),
+    )
+
+    assert res.exit_code == 2
+    assert "paper size must be set using" in " ".join(res.stderr.split())
+
+
 def test_hpgl_relative_no_aliasing(runner):
     # This generates two lines of the same length, one split in small bits. Relative export
     # is expected to avoid aliasing when differentiating subsequent point position.

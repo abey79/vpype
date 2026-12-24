@@ -247,13 +247,10 @@ def write(
             set_date=not dont_set_date,
         )
     elif file_format == "hpgl":
-        if not page_size:
-            config = vp.config_manager.get_plotter_config(device)
-            if config is not None:
-                paper_config = config.paper_config_from_size(document.page_size)
-            else:
-                paper_config = None
-
+        plotter_config = vp.config_manager.get_plotter_config(device)
+        # a missing plotter config is reported by `vp.write_hpgl()`
+        if not page_size and plotter_config is not None:
+            paper_config = plotter_config.paper_config_from_size(document.page_size)
             if paper_config and document.page_size is not None:
                 page_size = paper_config.name
                 landscape = document.page_size[0] > document.page_size[1]
@@ -264,17 +261,20 @@ def write(
                 )
                 return document
 
-        vp.write_hpgl(
-            output=output,
-            document=document,
-            landscape=landscape,
-            center=center,
-            device=device,
-            page_size=page_size,
-            absolute=absolute,
-            velocity=velocity,
-            quiet=quiet,
-        )
+        try:
+            vp.write_hpgl(
+                output=output,
+                document=document,
+                landscape=landscape,
+                center=center,
+                device=device,
+                page_size=page_size,
+                absolute=absolute,
+                velocity=velocity,
+                quiet=quiet,
+            )
+        except ValueError as exc:
+            raise click.BadParameter(str(exc)) from exc
     else:
         logging.warning(
             f"write: format could not be inferred or format unknown '{file_format}', "
