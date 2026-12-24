@@ -1,0 +1,301 @@
+"""Tests for `scripts/changelog.py`."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).parent.parent / "scripts" / "changelog.py"
+
+# TODO(#894): after 1.16.0, drop the `* ...` placeholder
+CHANGELOG = """\
+# Change log
+
+## 1.1.0
+
+Release date: UNRELEASED
+
+### New features and improvements
+
+* ...
+
+### Bug fixes
+
+* Fixed an old bug (#2, thanks to @alice)
+
+
+## 1.0.0
+
+Release date: 2025-01-01
+
+### Bug fixes
+
+* Fixed something
+"""
+
+
+@pytest.fixture
+def changelog(tmp_path, monkeypatch):
+    """The script as a module, operating on a temporary repository tagged `1.0.0`."""
+    spec = importlib.util.spec_from_file_location("changelog_script", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)
+    spec.loader.exec_module(module)
+
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    monkeypatch.setattr(module, "FRAGMENT_DIR", tmp_path / "changelog.d")
+    monkeypatch.setattr(module, "CHANGELOG", tmp_path / "CHANGELOG.md")
+    (tmp_path / "changelog.d").mkdir()
+    (tmp_path / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
+
+    git(tmp_path, "init", "-q")
+    commit(tmp_path, "Initial commit")
+    git(tmp_path, "tag", "1.0.0")
+    return module
+
+
+def git(root, *args):
+    config = ["-c", "user.name=test", "-c", "user.email=test@example.com"]
+    config += ["-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
+    subprocess.run(["git", *config, *args], cwd=root, check=True, capture_output=True)
+
+
+def commit(root, subject):
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "--allow-empty", "-m", subject)
+
+
+def write_fragment(root, name, type_, text):
+    path = root / "changelog.d" / name
+    path.write_text(f"---\ntype: {type_}\n---\n\n{text}\n", encoding="utf-8")
+
+
+def test_build(changelog, tmp_path, monkeypatch):
+    commit(tmp_path, "Fix an old bug (#2)")
+    write_fragment(tmp_path, "foo.md", "feature", "Added `foo`")
+    commit(tmp_path, "Add foo (#3)")
+    git(tmp_path, "tag", "1.1.0rc1")  # pre-releases must not hide earlier PRs
+    commit(tmp_path, "Fix crash (#4)")
+    write_fragment(tmp_path, "foo.md", "feature", "Added `foo`\n\n* nested")
+    commit(tmp_path, "Improve foo (#5)")
+    write_fragment(tmp_path, "api.md", "api", "Changed\nthe API")
+    commit(tmp_path, "Change the API (#6)")
+    commit(tmp_path, "Refactor (#7)")
+    commit(tmp_path, "Fix CI (#8)")
+    write_fragment(tmp_path, "api.md", "api", "Changed\nthe public API")
+    commit(tmp_path, "Fix typo (#9)")
+
+    def pr(number, title, author, *labels):
+        return changelog.PullRequest(number, title, set(labels), author)
+
+    prs = [
+        pr(2, "Fix an old bug", "alice", "bug"),  # already in the changelog
+        pr(3, "Add foo", "alice"),
+        pr(4, "Fix crash", "bob", "bug"),
+        pr(5, "Improve foo", "bob"),
+        pr(6, "Change the API", None),
+        pr(7, "Refactor", "alice", "exclude from changelog"),
+        pr(8, "Fix CI", "alice", "bug", "exclude from changelog"),
+        pr(9, "Fix typo", "alice", "exclude from changelog"),
+    ]
+    monkeypatch.setattr(changelog, "fetch_merged_prs", lambda _: {p.number: p for p in prs})
+    monkeypatch.setattr(
+        sys, "argv", ["changelog.py", "build", "1.1.0", "--date", "2025-02-01"]
+    )
+
+    assert changelog.main() == 0
+    assert list((tmp_path / "changelog.d").iterdir()) == []
+    old_release = CHANGELOG[CHANGELOG.index("## 1.0.0") :]
+    assert (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8") == (
+        """\
+# Change log
+
+## 1.1.0
+
+Release date: 2025-02-01
+
+### New features and improvements
+
+* Added `foo` (#3, #5, thanks to @alice and @bob)
+
+  * nested
+
+### Bug fixes
+
+* Fixed an old bug (#2, thanks to @alice)
+* Fix crash (#4, thanks to @bob)
+
+### API changes
+
+* Changed the public API (#6)
+
+
+"""
+        + old_release
+    )
+
+
+def test_build_during_release_candidates(changelog, tmp_path, monkeypatch):
+    prs = {}
+    monkeypatch.setattr(changelog, "fetch_merged_prs", lambda _: prs)
+
+    def merge_pr(number, title, author, *labels):
+        prs[number] = changelog.PullRequest(number, title, set(labels), author)
+        commit(tmp_path, f"{title} (#{number})")
+
+    def build(version, *args):
+        monkeypatch.setattr(sys, "argv", ["changelog.py", "build", version, *args])
+        assert changelog.main() == 0
+        text = (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
+        return text[text.index("## 1.2.0") : text.index("## 1.1.0")].rstrip()
+
+    write_fragment(tmp_path, "foo.md", "feature", "Added `foo`")
+    merge_pr(3, "Add foo", "alice")
+    merge_pr(4, "Fix crash", "bob", "bug")
+    rc1 = """\
+## 1.2.0
+
+Release date: UNRELEASED
+
+### New features and improvements
+
+* Added `foo` (#3, thanks to @alice)
+
+### Bug fixes
+
+* Fix crash (#4, thanks to @bob)"""
+    assert build("1.2.0rc1") == rc1
+    merge_pr(5, "Prepare 1.2.0rc1", None)
+    git(tmp_path, "tag", "1.2.0rc1")
+
+    # reusing the name of a consumed fragment must not bring back its PRs
+    write_fragment(tmp_path, "foo.md", "feature", "Added `--bar` to `foo`")
+    merge_pr(6, "Add bar", "carol")
+    merge_pr(7, "Fix hang", None, "bug")
+    rc2 = rc1.replace("@alice)", "@alice)\n* Added `--bar` to `foo` (#6, thanks to @carol)")
+    rc2 += "\n* Fix hang (#7)"
+    assert build("1.2.0rc2", "--date", "2025-03-01") == rc2.replace("UNRELEASED", "2025-03-01")
+    merge_pr(8, "Prepare 1.2.0rc2", None)
+
+    # final release: nothing new, only the date changes
+    assert build("1.2.0", "--date", "2025-03-08") == rc2.replace("UNRELEASED", "2025-03-08")
+
+
+def test_build_creates_missing_section(changelog):
+    entry = changelog.Entry(type="misc", text="Changed", order=0, prs=[8])
+    text, section = changelog.merge_into_changelog(CHANGELOG, "1.2.0", [entry], None)
+    assert section == (
+        "## 1.2.0\n\nRelease date: UNRELEASED\n\n### Other changes\n\n* Changed (#8)\n"
+    )
+    assert text == CHANGELOG.replace("## 1.1.0", section + "\n\n## 1.1.0")
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("Added foo\n", "frontmatter"),
+        ("---\ntype: nope\n---\nAdded foo\n", "unknown type"),
+        ("---\ntype: misc\npr: 3\n---\nAdded foo\n", "only `type`"),
+        ("---\ntype: misc\n---\n", "empty"),
+        ("---\ntype: misc\n---\n* Added foo\n", "plain text"),
+        ("---\ntype: misc\n---\nAdded foo:\n* one\n* two\n", "blank line"),
+        ("---\ntype: misc\n---\nAdded foo:\n```\nfoo\n```\n", "blank line"),
+    ],
+)
+def test_check_rejects_malformed_fragment(
+    changelog, tmp_path, monkeypatch, capsys, content, message
+):
+    (tmp_path / "changelog.d" / "bad.md").write_text(content, encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["changelog.py", "check"])
+    assert changelog.main() == 1
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("args", [["1.2"], ["1.2.0", "--date", "tomorrow"]])
+def test_build_rejects_invalid_arguments(changelog, monkeypatch, args):
+    monkeypatch.setattr(sys, "argv", ["changelog.py", "build", *args])
+    with pytest.raises(SystemExit):
+        changelog.main()
+
+
+@pytest.mark.parametrize(
+    ("command", "message"),
+    [
+        ([sys.executable, "-c", "import sys; sys.exit('bad token')"], "bad token"),
+        (["this-command-does-not-exist"], "not installed"),
+    ],
+)
+def test_build_reports_command_failure(
+    changelog, tmp_path, monkeypatch, capsys, command, message
+):
+    write_fragment(tmp_path, "foo.md", "feature", "Added `foo`")
+    monkeypatch.setattr(changelog, "fetch_merged_prs", lambda _: changelog._run(*command))
+    monkeypatch.setattr(sys, "argv", ["changelog.py", "build", "1.1.0"])
+    assert changelog.main() == 1
+    assert message in capsys.readouterr().err
+    assert (tmp_path / "changelog.d" / "foo.md").exists()
+    assert (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8") == CHANGELOG
+
+
+def test_fetch_merged_prs(changelog, monkeypatch):
+    def gh_pr(number, login, is_bot, *labels):
+        return {
+            "number": number,
+            "title": f"PR {number}",
+            "labels": [{"name": label} for label in labels],
+            "author": {"login": login, "is_bot": is_bot},
+        }
+
+    output = [
+        gh_pr(1, "alice", False, "bug", "viewer"),
+        gh_pr(2, "abey79", False),
+        gh_pr(3, "app/dependabot", True),
+    ]
+    run = changelog._run
+    monkeypatch.setattr(
+        changelog,
+        "_run",
+        lambda *cmd: json.dumps(output) if cmd[0] == "gh" else run(*cmd),
+    )
+    assert changelog.fetch_merged_prs("1.0.0") == {
+        1: changelog.PullRequest(1, "PR 1", {"bug", "viewer"}, "alice"),
+        2: changelog.PullRequest(2, "PR 2", set(), None),
+        3: changelog.PullRequest(3, "PR 3", set(), None),
+    }
+
+
+def test_build_dry_run(changelog, tmp_path, monkeypatch, capsys):
+    write_fragment(tmp_path, "foo.md", "feature", "Added `foo`")
+    monkeypatch.setattr(changelog, "fetch_merged_prs", lambda _: {})
+    monkeypatch.setattr(sys, "argv", ["changelog.py", "build", "1.1.0", "--dry-run"])
+    assert changelog.main() == 0
+    captured = capsys.readouterr()
+    assert "* Added `foo`\n" in captured.out
+    assert "not part of any merged PR" in captured.err
+    assert (tmp_path / "changelog.d" / "foo.md").exists()
+    assert (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8") == CHANGELOG
+
+
+def test_build_rejects_malformed_fragment(changelog, tmp_path, monkeypatch, capsys):
+    write_fragment(tmp_path, "bad.md", "nope", "Added `foo`")
+    monkeypatch.setattr(sys, "argv", ["changelog.py", "build", "1.1.0"])
+    assert changelog.main() == 1
+    assert "changelog.d/bad.md: unknown type" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (["@a"], "@a"),
+        (["@a", "@b"], "@a and @b"),
+        (["@a", "@b", "@c"], "@a, @b, and @c"),
+    ],
+)
+def test_join_names(changelog, names, expected):
+    assert changelog._join_names(names) == expected

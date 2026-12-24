@@ -429,6 +429,9 @@ class LineCollection(_MetadataMixin):
     def merge(self, tolerance: float, flip: bool = True) -> None:
         """Merge lines whose endings overlap or are very close.
 
+        When several endings are within tolerance, straight continuations are preferred.
+        If none exists, the closest ending is used.
+
         Args:
             tolerance: max distance between line ending that may be merged
             flip: allow flipping line direction for further merging
@@ -460,14 +463,14 @@ class LineCollection(_MetadataMixin):
             # we append to `line` until we dont find anything to add
             while True:
                 # try appending
-                idx, reverse = index.find_nearest_within(line[-1], tolerance)
-                if idx is not None and (not reverse or flip):
+                idx, reverse = index._find_best_join(line, tolerance, prepend=False, flip=flip)
+                if idx is not None:
                     line = _merge_line(line, idx, reverse=reverse)
                     continue
 
                 # try pre-pending
-                idx, reverse = index.find_nearest_within(line[0], tolerance)
-                if idx is not None and (reverse or flip):
+                idx, reverse = index._find_best_join(line, tolerance, prepend=True, flip=flip)
+                if idx is not None:
                     line = _merge_line(line, idx, prepend=True, reverse=not reverse)
                     continue
 

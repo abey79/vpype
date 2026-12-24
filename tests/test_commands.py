@@ -440,6 +440,15 @@ def test_linemerge(runner, linemerge_args, expected):
     assert data.count == expected
 
 
+def test_linemerge_prefers_straight_continuation():
+    doc = execute("line 0 0 10 0 line 10 0 10 10 line 10.001 0 20 0 linemerge -t 0.01")
+    lines = doc.layers[1].lines
+
+    assert len(lines) == 2
+    assert np.allclose(lines[0], [0, 10, 10.001, 20])
+    assert np.allclose(lines[1], [10, 10 + 10j])
+
+
 @pytest.mark.parametrize(
     "lines",
     [
