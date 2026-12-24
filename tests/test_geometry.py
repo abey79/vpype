@@ -184,6 +184,7 @@ def test_round_corners_next_to_curve():
     [
         ([0, 10], {}),
         ([0, 10, 0], {}),  # U-turn
+        ([0, 10, 0], {"tolerance": 0}),
         ([0, 10, 20 + 5j], {}),  # turns by less than 30°
         ([0, 10, 10 + 10j], {"angle": 100}),
         ([0, 10, 10 + 10j], {"tolerance": 1}),  # would move the path by 0.83

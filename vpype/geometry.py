@@ -304,6 +304,7 @@ def round_corners(
     cuts = np.minimum(cuts, _MAX_TIP_REMOVAL * radius / np.tan(turns / 4))
     radii = cuts / np.tan(turns / 2)
     rounded = (cuts * np.tan(turns / 4) >= tolerance) & (radii >= tolerance)
+    rounded &= turns < math.pi - 1e-6  # U-turns cannot be rounded, even with no tolerance
     if not np.any(rounded):
         return line
 
