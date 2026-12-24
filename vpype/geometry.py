@@ -220,15 +220,15 @@ def _turn_angles(points: np.ndarray, closed: bool) -> np.ndarray:
 def _remove_small_steps(
     points: np.ndarray, closed: bool, min_turn: float, tolerance: float
 ) -> np.ndarray:
-    """Remove segments shorter than `tolerance` next to a corner.
+    """Remove segments shorter than `tolerance` between two corners.
 
-    They would prevent the corner from being rounded, and are typically found where lines have
-    been merged.
+    They would prevent both corners from being rounded, and are typically found where lines
+    have been merged.
     """
     while len(points) > 3:
         corners = np.abs(_turn_angles(points, closed)) > min_turn
         short = np.abs(np.roll(points, -1) - points) < tolerance
-        short &= corners | np.roll(corners, -1)
+        short &= corners & np.roll(corners, -1)
         if not closed:
             short[-1] = False
         # consecutive short segments are removed one at a time, as they may add up

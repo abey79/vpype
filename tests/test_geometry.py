@@ -196,6 +196,22 @@ def test_round_corners_untouched(points, kwargs):
     assert np.array_equal(_round_corners(points, 2, **kwargs), np.array(points))
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_round_corners_finely_sampled_sides(reverse):
+    """Segments shorter than the tolerance must be preserved next to corners."""
+    corners = np.array([0, 10, 10 + 10j, 20 + 10j])
+    line = vp.interpolate(corners, 0.03)
+    if reverse:
+        line = line[::-1]
+    result = _round_corners(line, 2, tolerance=0.05)
+
+    assert vp.line_length(result) == pytest.approx(30 - 2 * (4 - np.pi), rel=1e-3)
+    for corner in corners[1:3]:
+        assert np.min(_distances_to(result, corner)) == pytest.approx(
+            2 * (np.sqrt(2) - 1), rel=1e-2
+        )
+
+
 def test_round_corners_ignores_small_steps():
     """Small gaps, e.g. from `linemerge`, don't prevent a corner from being rounded."""
     line = _round_corners([0, 10, 10.005 + 0.005j, 10 + 10j], 2)
