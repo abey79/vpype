@@ -416,6 +416,9 @@ def test_line_collection_merge_no_flip(lines, merge_lines):
         ([[-1, 0], [0, 1j], [0.02, 1]], True, [[-1, 0, 0, 1j], [0.02, 1]]),
         # A U-turn is not a straight continuation.
         ([[-1, 0], [0, -0.5], [0.001, 1]], True, [[-1, 0, 0.001, 1], [0, -0.5]]),
+        # A zero-length line has no direction, so it is merged by proximity.
+        ([[-1, 0], [0, 0], [0.001, 1j]], True, [[-1, 0, 0, 0, 0.001, 1j]]),
+        ([[0, 0], [0.002, 1], [0.001, 1j]], False, [[0, 0, 0.001, 1j], [0.002, 1]]),
     ],
 )
 def test_line_collection_merge_prefers_straight_continuation(lines, flip, expected):
@@ -423,6 +426,15 @@ def test_line_collection_merge_prefers_straight_continuation(lines, flip, expect
     lc.merge(0.01, flip=flip)
 
     assert _line_set_oriented(lc) == _line_set_oriented(expected)
+
+
+def test_line_collection_merge_tolerance_is_exclusive():
+    lc = LineCollection([[0, 10], [11, 20]])
+    lc.merge(1)
+    assert len(lc) == 2
+
+    lc.merge(1.001)
+    assert len(lc) == 1
 
 
 def test_line_collection_merge_straight_with_rounded_coordinates():

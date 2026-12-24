@@ -11,8 +11,8 @@ from scipy.spatial import KDTree
 # REMINDER: anything added here must be added to docs/api.rst
 __all__ = ["LineIndex"]
 
-# Maximum angle (in radians) between two lines for one to be a straight continuation of the
-# other. Collinear segments are rarely exactly parallel because SVG coordinates are rounded.
+# Lines within 1° of each other count as a straight continuation. This only affects which line
+# is merged next, not the geometry, and absorbs the rounding of SVG coordinates.
 _STRAIGHT_ANGLE = math.radians(1)
 
 
@@ -72,17 +72,16 @@ class LineIndex:
     def _find_best_join(
         self, line: np.ndarray, max_dist: float, *, prepend: bool, flip: bool
     ) -> tuple[int | None, bool]:
-        """Prefer a straight continuation over a closer turn within the distance limit."""
+        """Prefer a straight continuation over a closer turn within the distance limit.
+
+        The index must have been created with `reverse=True`.
+        """
         p = line[0] if prepend else line[-1]
         inward = self._endpoint_direction(line, reverse=not prepend)
         direction = -inward if inward is not None else None
         best: tuple[bool, float, bool, int] | None = None
 
-        indexes = [(self.index, False)]
-        if self.reverse:
-            indexes.append((self.rindex, True))
-
-        for index, reverse in indexes:
+        for index, reverse in ((self.index, False), (self.rindex, True)):
             if not flip and reverse != prepend:
                 continue
             for idx in index.query_ball_point((p.real, p.imag), max_dist):
