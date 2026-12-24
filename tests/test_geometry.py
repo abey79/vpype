@@ -202,7 +202,7 @@ def test_round_corners_untouched(points, kwargs):
 def test_round_corners_finely_sampled_sides(reverse):
     """Segments shorter than the tolerance must be preserved next to corners."""
     corners = np.array([0, 10, 10 + 10j, 20 + 10j])
-    line = vp.interpolate(corners, 0.03)
+    line = vp.interpolate(corners, 0.025)  # hits the corners exactly
     if reverse:
         line = line[::-1]
     result = _round_corners(line, 2, tolerance=0.05)
