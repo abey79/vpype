@@ -97,8 +97,14 @@ _PathListType = list[_PathType]
 _NAMESPACED_PROPERTY_RE = re.compile(r"{([-a-zA-Z0-9@:%._+~#=/]+)}([a-zA-Z_][a-zA-Z0-9\-_.]*)")
 
 
-def _stroke_color(elem: svgelements.Shape) -> Color:
-    """Returns the stroke color, including for CSS syntaxes unsupported by svgelements."""
+def _stroke_color(elem: svgelements.Shape) -> Color | None:
+    """Returns the stroke color, or None if the stroke is unspecified or ``none``.
+
+    This includes CSS syntaxes unsupported by svgelements.
+    """
+    if elem.stroke is None or elem.stroke.value is None:
+        return None
+
     value = elem.values.get("stroke")
     css_rgba = _parse_css_color(value) if isinstance(value, str) else None
     if css_rgba is None:
@@ -133,9 +139,12 @@ def _extract_metadata_from_element(
 
     # layer-level system properties
     if layer_system_props:
-        metadata[METADATA_FIELD_COLOR] = _stroke_color(elem)
-        # elem.stroke_width falls back to the CSS default (1px) when no stroke-width
-        # is specified, so only set vp_pen_width when one actually is (#407)
+        # These are only set when specified by the SVG, so that the defaults for unspecified
+        # values are left to whatever displays or writes the document.
+        color = _stroke_color(elem)
+        if color is not None:
+            metadata[METADATA_FIELD_COLOR] = color
+        # `elem.stroke_width` falls back to 1px when unspecified
         if "stroke-width" in elem.values:
             metadata[METADATA_FIELD_PEN_WIDTH] = elem.stroke_width
 

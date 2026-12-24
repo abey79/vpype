@@ -261,8 +261,8 @@
   
         _lid (int): the current layer ID
         _name (str): the name of the current layer
-        _color (Color): the color of the current layer
-        _pen_width (float): the pen width of the current layer
+        _color (Color): the color of the current layer (None if not set)
+        _pen_width (float): the pen width of the current layer (None if not set)
         _prop: properties of the current layer (accessible by item and/or attribute)
         _i (int): counter (0 to _n-1)
         _n (int): number of layers

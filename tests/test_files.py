@@ -426,6 +426,27 @@ def test_read_pen_width_only_when_specified(tmp_path):
     assert lc.metadata[vp.METADATA_FIELD_PEN_WIDTH] == pytest.approx(2.5)
 
 
+@pytest.mark.parametrize(
+    ("attribs", "expected"),
+    [
+        ("", None),
+        ('fill="red"', None),
+        ('stroke="none"', None),
+        ('style="stroke:none"', None),
+        ('stroke="black"', vp.Color("black")),
+        ('style="stroke:red"', vp.Color("red")),
+    ],
+)
+def test_read_color_only_when_specified(tmp_path, attribs, expected):
+    path = _write_svg_file(
+        tmp_path,
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
+        f'<path d="M10,10 L50,50" {attribs}/></svg>',
+    )
+    lc, _, _ = vp.read_svg(path, quantization=0.1)
+    assert lc.metadata.get(vp.METADATA_FIELD_COLOR) == expected
+
+
 def test_read_layer_assumes_single_layer(caplog):
     test_file = TEST_FILE_DIRECTORY / "misc" / "multilayer.svg"
     doc = vpype_cli.execute(f"read --layer 2 '{test_file}'", global_opt="-vv")
