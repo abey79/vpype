@@ -18,7 +18,6 @@ Release date: UNRELEASED
 * Fixed layers being merged when reading a SVG whose groups share the same `inkscape:label` (e.g. as produced by `splitdist` followed by `write`); the `inkscape:label` attribute is now ignored when it would assign the same layer ID to two groups, in which case the `id` attribute (or, lacking digits, the group's appearing order) is used instead (#855)
 * Fixed reversed paths (e.g. after `reverse --flip`) crashing the viewer (#875, thanks to @snowyukitty)
 * Fixed the width of the `executive` page size, which was 1mm too wide (185.15mm instead of 7.25in, i.e. 184.15mm) (#883,thanks to @zzoraemon043)
-* Fixed the `_n` variable of the `forfile` block processor, which was set to the length of the FILES pattern instead of the number of files
 
 ### Other changes
 
