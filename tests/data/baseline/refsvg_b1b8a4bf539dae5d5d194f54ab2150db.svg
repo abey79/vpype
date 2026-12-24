@@ -10,7 +10,7 @@
     </rdf:RDF>
   </metadata>
   <defs/>
-  <g fill="none" id="layer1" inkscape:groupmode="layer" inkscape:label="1" stroke="#ff0000" stroke-width="1.0" style="display:inline">
+  <g fill="none" id="layer1" inkscape:groupmode="layer" inkscape:label="1" stroke="#ff0000" style="display:inline">
     <line x1="113.3858" x2="267.883" y1="540.6171" y2="212.1182"/>
     <line x1="264.419" x2="485.6558" y1="892.7167" y2="574.9085"/>
     <line x1="273.3483" x2="270.2254" y1="745.3935" y2="719.1185"/>
@@ -205,7 +205,7 @@
     <line x1="113.3858" x2="680.3154" y1="362.8636" y2="424.6357"/>
     <polygon points="113.3858,113.3858 113.3858,1009.1345 680.3154,1009.1345 680.3154,113.3858"/>
   </g>
-  <g fill="none" id="layer2" inkscape:groupmode="layer" inkscape:label="2" stroke="#0000ff" stroke-width="1.0" style="display:inline">
+  <g fill="none" id="layer2" inkscape:groupmode="layer" inkscape:label="2" stroke="#0000ff" style="display:inline">
     <line x1="169.5419" x2="178.1997" y1="492.7849" y2="202.097"/>
     <line x1="113.3858" x2="438.4826" y1="754.0582" y2="283.3114"/>
     <line x1="358.8211" x2="676.526" y1="160.2609" y2="884.0344"/>

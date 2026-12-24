@@ -186,6 +186,8 @@ Although there is in general no constraint on the number, name, and type of prop
 
 Many commands act on these properties. For example, the :ref:`cmd_read` command sets these properties according to the imported SVG file's content. The :ref:`cmd_color`, :ref:`cmd_alpha`, :ref:`cmd_penwidth`, :ref:`cmd_name`, and :ref:`cmd_pens` commands can set these properties to arbitrary values. In particular, the :ref:`cmd_pens` commands can apply a predefined set of values on multiple layers at once, for example to apply a CMYK color scheme (see :ref:`faq_custom_pen_config` for more information). The page size global property is set by the :ref:`cmd_pagesize` and :ref:`cmd_layout` commands, and used by the :ref:`cmd_write` command.
 
+The ``vp_color`` and ``vp_pen_width`` properties are only set when a value is known, either because the SVG specifies a single one for the whole layer or because a command set it. Otherwise, the default is chosen when the document is used: the viewer and the :ref:`cmd_write` command give a different color to each layer, the viewer uses its default pen width, and the :ref:`cmd_write` command omits the pen width. The viewer can also override the pen width and opacity regardless of the properties.
+
 .. note::
 
   The ``vp_source`` and ``vp_sources`` properties are somewhat different from the other properties. They exist as a standard way for file-based commands and plug-ins to record the source file(s) from which geometries originate.
@@ -560,8 +562,8 @@ It defines the following variables:
 
 * ``_lid`` (:class:`int`): the current layer ID
 * ``_name`` (:class:`str`): the name of the current layer
-* ``_color`` (:class:`vpype.Color`): the color of the current layer
-* ``_pen_width`` (:class:`float`): the pen width of the current layer
+* ``_color`` (:class:`vpype.Color`): the color of the current layer (``None`` if not set)
+* ``_pen_width`` (:class:`float`): the pen width of the current layer (``None`` if not set)
 * ``_prop``: the properties of the current layer (accessible by item and/or attribute)
 * ``_i`` (:class:`int`): counter (0 to _n-1)
 * ``_n`` (:class:`int`): number of layers
