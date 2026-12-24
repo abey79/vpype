@@ -139,13 +139,13 @@ def trim(
 def linemerge(lines: vp.LineCollection, tolerance: float, no_flip: bool = True):
     """Merge lines whose endings and starts overlap or are very close.
 
-    By default, `linemerge` considers both directions of a stroke. If there is no additional
-    start of a stroke within the provided tolerance, it also checks for ending points of
-    strokes and uses them in reverse. You can use the `--no-flip` to disable this reversing
-    behaviour and preserve the stroke direction from the input.
+    By default, `linemerge` considers both directions of a stroke and may reverse a stroke to
+    continue a line. You can use the `--no-flip` option to disable this reversing behaviour and
+    preserve the stroke direction from the input.
 
     By default, gaps of maximum 0.05mm are considered for merging. This can be controlled with
-    the `--tolerance` option.
+    the `--tolerance` option. If multiple endpoints are within tolerance, straight
+    continuations are preferred; otherwise the closest endpoint is used.
     """
 
     lines.merge(tolerance=tolerance, flip=not no_flip)
