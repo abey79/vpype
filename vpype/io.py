@@ -903,13 +903,29 @@ def write_svg(
 
 
 def _get_hpgl_config(device: str | None, page_size: str) -> tuple[PlotterConfig, PaperConfig]:
+    if device is None:
+        device = config_manager.get_command_config("write").get("default_hpgl_device")
     plotter_config = config_manager.get_plotter_config(device)
     if plotter_config is None:
-        raise ValueError(f"no configuration available for plotter '{device}'")
+        available = ", ".join(config_manager.get_plotter_list())
+        if device is None:
+            raise ValueError(
+                "no plotter device specified, use the `--device` option or set "
+                f"`default_hpgl_device` in the config (available devices: {available})"
+            )
+        raise ValueError(
+            f"no configuration available for plotter device '{device}' (available devices: "
+            f"{available})"
+        )
+
     paper_config = plotter_config.paper_config(page_size)
     if paper_config is None:
+        name = plotter_config.name
+        plotter = device if name == device else f"{name} ({device})"
+        available = ", ".join(pc.name for pc in plotter_config.paper_configs)
         raise ValueError(
-            f"no configuration available for paper size '{page_size}' with plotter '{device}'"
+            f"no configuration available for paper size '{page_size}' with plotter "
+            f"'{plotter}' (available paper sizes: {available})"
         )
 
     return plotter_config, paper_config

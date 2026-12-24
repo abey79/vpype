@@ -311,6 +311,22 @@ def test_hpgl_builtin_plotter_unit_length(device, units_per_inch):
     assert pc.plotter_unit_length * units_per_inch == pytest.approx(96, rel=1e-4)
 
 
+@pytest.mark.parametrize("device", vp.config_manager.get_plotter_list())
+def test_hpgl_builtin_device_config(device):
+    assert vp.config_manager.get_plotter_config(device).paper_configs
+
+
+@pytest.mark.parametrize(
+    ("page_size", "expected_name"),
+    [("a4", "a4"), ("a3", "a3"), ("a6", None)],
+)
+def test_hpgl_paper_config_from_size_skips_flex(page_size, expected_name):
+    # The designmate's first papers have no size of their own.
+    plotter_config = vp.config_manager.get_plotter_config("designmate")
+    pc = plotter_config.paper_config_from_size(vp.PAGE_SIZES[page_size])
+    assert (pc.name if pc else None) == expected_name
+
+
 def test_hpgl_paper_size_inference(runner):
     res = runner.invoke(
         cli, "rect 5cm 5cm 5cm 5cm pagesize a4 write --absolute -f hpgl -d hp7475a -"
@@ -343,6 +359,55 @@ def test_hpgl_paper_size_inference_fail(runner):
 
     assert res.exit_code == 0  # this should probably be non-zero, see #131
     assert res.stdout.strip() == ""
+
+
+@pytest.mark.parametrize(
+    ("config", "write_opts", "expected"),
+    [
+        ("", "", ["no plotter device specified", "--device", "hp7475a"]),
+        ("", "-p a4", ["no plotter device specified", "--device", "hp7475a"]),
+        ("", "-d doesntexist", ["plotter device 'doesntexist'", "hp7475a"]),
+        ("", "-d doesntexist -p a4", ["plotter device 'doesntexist'", "hp7475a"]),
+        ("", "-d hp7475a -p a5", ["paper size 'a5'", "'hp7475a'", "a4, a3, a, b"]),
+        ("", "-d hp7440a -p a5", ["paper size 'a5'", "'HP 7440a (hp7440a)'"]),
+        ("default_hpgl_device = 'nope'", "-p a4", ["plotter device 'nope'", "hp7475a"]),
+        ("default_hpgl_device = 'hp7475a'", "-p a5", ["paper size 'a5'", "'hp7475a'"]),
+    ],
+)
+def test_hpgl_missing_config_error(
+    runner, monkeypatch, tmp_path, config_file_factory, config, write_opts, expected
+):
+    # ignore any default device set by ~/.vpype.toml or by another test
+    monkeypatch.setattr(
+        vp.config_manager, "_config", {"device": dict(vp.config_manager.config["device"])}
+    )
+    config_file = config_file_factory(f"[command.write]\n{config}\n")
+    output = tmp_path / "output.hpgl"
+
+    res = runner.invoke(
+        cli,
+        ["-c", config_file, *"rect 0 0 5cm 5cm write -f hpgl".split()]
+        + [*write_opts.split(), str(output)],
+    )
+
+    message = " ".join(res.stderr.split())
+    assert res.exit_code == 2
+    assert isinstance(res.exception, SystemExit)  # reported by click, no traceback
+    for text in expected:
+        assert text in message
+    assert "None" not in message
+    assert not output.exists()
+
+
+def test_hpgl_flex_no_pagesize_error(runner, simple_printer_config):
+    res = runner.invoke(
+        cli,
+        ["-c", simple_printer_config]
+        + "line 1 1 2 4 write -f hpgl -d simple -p simple_flex_portrait -".split(),
+    )
+
+    assert res.exit_code == 2
+    assert "paper size must be set using" in " ".join(res.stderr.split())
 
 
 def test_hpgl_relative_no_aliasing(runner):

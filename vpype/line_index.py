@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import cmath
 import logging
+import math
 from collections.abc import Iterable
 
 import numpy as np
@@ -8,6 +10,10 @@ from scipy.spatial import KDTree
 
 # REMINDER: anything added here must be added to docs/api.rst
 __all__ = ["LineIndex"]
+
+# Lines within 1° of each other count as a straight continuation. This only affects which line
+# is merged next, not the geometry, and absorbs the rounding of SVG coordinates.
+_STRAIGHT_ANGLE = math.radians(1)
 
 
 class LineIndex:
@@ -63,70 +69,54 @@ class LineIndex:
         self.available[idx] = False
         return self.lines[idx]
 
-    def find_nearest_within(self, p: complex, max_dist: float) -> tuple[int | None, bool]:
-        """Find the closest line, assuming a maximum admissible distance.
-        Returns a tuple of (idx, reverse), where `idx` may be None if nothing is found.
-        `reverse` indicates whether or not a line ending has been matched instead of a start.
-        False is always returned if index was created with `reverse=False`.
+    def _find_best_join(
+        self, line: np.ndarray, max_dist: float, *, prepend: bool, flip: bool
+    ) -> tuple[int | None, bool]:
+        """Prefer a straight continuation over a closer turn within the distance limit.
+
+        The index must have been created with `reverse=True`.
         """
+        p = line[0] if prepend else line[-1]
+        inward = self._endpoint_direction(line, reverse=not prepend)
+        direction = -inward if inward is not None else None
+        best: tuple[bool, float, bool, int] | None = None
 
-        ridx = None
-        rdist: float | None = 0.0
-
-        while True:
-            reindex, idx, dist = self._find_nearest_within_in_index(p, max_dist, self.index)
-            if reindex:
-                self._reindex()
+        for index, reverse in ((self.index, False), (self.rindex, True)):
+            if not flip and reverse != prepend:
                 continue
-
-            if self.reverse:
-                reindex, ridx, rdist = self._find_nearest_within_in_index(
-                    p, max_dist, self.rindex
-                )
-                if reindex:
-                    self._reindex()
+            for idx in index.query_ball_point((p.real, p.imag), max_dist):
+                if not self.available[idx]:
                     continue
-            break
+                other = self.lines[idx]
+                distance = abs((other[-1] if reverse else other[0]) - p)
+                # `query_ball_point()` includes the upper bound, but `max_dist` is exclusive.
+                if distance >= max_dist:
+                    continue
+                other_direction = self._endpoint_direction(other, reverse=reverse)
+                straight = (
+                    direction is not None
+                    and other_direction is not None
+                    and abs(cmath.phase(other_direction / direction)) <= _STRAIGHT_ANGLE
+                )
+                # Prioritize co-linear, same-direction tangents; otherwise retain proximity.
+                # If both orientations are tied, prefer forward, then the original index.
+                key = (not straight, distance, reverse, idx)
+                if best is None or key < best:
+                    best = key
 
-        if self.reverse:
-            if idx is None and ridx is None:
-                return None, False
-            elif idx is not None and ridx is None:
-                return idx, False
-            elif idx is None and ridx is not None:
-                return ridx, True
-            elif rdist < dist:  # type: ignore
-                return ridx, True
-            else:
-                return idx, False
-        else:
-            return idx, False
+        if best is None:
+            return None, False
+        return best[3], best[2]
 
-    def _find_nearest_within_in_index(
-        self, p: complex, max_dist: float, index: KDTree
-    ) -> tuple[bool, int | None, float | None]:
-        """Find nearest in specific index. Return (reindex, idx, dist) tuple, where
-        reindex indicates if a reindex is needed.
-        """
-
-        # For performance reason, we query only a max of k candidates. In the special case
-        # where all distances are not inf and none are available, we might have more than k
-        # suitable candidate, so we reindex and loop. Otherwise, we check the query results
-        # for availability and not inf and return anything found
-        dists, idxs = index.query((p.real, p.imag), k=50, distance_upper_bound=max_dist)
-        dists = np.array(dists)
-
-        not_inf = ~np.isinf(dists)
-        if np.all(not_inf) and np.all(~self.available[idxs[not_inf]]):
-            return True, None, 0
-
-        candidates = self.available[idxs[not_inf]]
-
-        if np.any(candidates):
-            idx = np.argmax(candidates)
-            return False, idxs[not_inf][idx], dists[not_inf][idx]
-        else:
-            return False, None, 0
+    @staticmethod
+    def _endpoint_direction(line: np.ndarray, *, reverse: bool) -> complex | None:
+        """Get the unit vector pointing into a line from its start or end."""
+        endpoint = line[-1] if reverse else line[0]
+        for point in line[-2::-1] if reverse else line[1:]:
+            delta = point - endpoint
+            if delta != 0:
+                return complex(delta / abs(delta))
+        return None
 
     # noinspection PyUnboundLocalVariable
     def find_nearest(self, p: complex) -> tuple[int, bool]:
