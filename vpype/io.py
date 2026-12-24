@@ -32,6 +32,7 @@ from .metadata import (
     METADATA_SVG_ATTRIBUTES_WHITELIST,
     METADATA_SVG_NAMESPACES,
     Color,
+    _parse_css_color,
 )
 from .model import Document, LineCollection
 from .utils import UNITS
@@ -96,6 +97,18 @@ _PathListType = list[_PathType]
 _NAMESPACED_PROPERTY_RE = re.compile(r"{([-a-zA-Z0-9@:%._+~#=/]+)}([a-zA-Z_][a-zA-Z0-9\-_.]*)")
 
 
+def _stroke_color(elem: svgelements.Shape) -> Color:
+    """Returns the stroke color, including for CSS syntaxes unsupported by svgelements."""
+    value = elem.values.get("stroke")
+    css_rgba = _parse_css_color(value) if isinstance(value, str) else None
+    if css_rgba is None:
+        return Color(elem.stroke)
+
+    # as svgelements does for other syntaxes, `stroke-opacity` replaces the color's own alpha
+    alpha = elem.stroke.alpha if "stroke-opacity" in elem.values else css_rgba[3]
+    return Color(*css_rgba[:3], alpha)
+
+
 def _extract_metadata_from_element(
     elem: svgelements.Shape, layer_system_props: bool = True
 ) -> dict[str, Any]:
@@ -122,7 +135,7 @@ def _extract_metadata_from_element(
     if layer_system_props:
         metadata.update(
             {
-                METADATA_FIELD_COLOR: Color(elem.stroke),
+                METADATA_FIELD_COLOR: _stroke_color(elem),
                 METADATA_FIELD_PEN_WIDTH: elem.stroke_width,
             }
         )
@@ -884,13 +897,29 @@ def write_svg(
 
 
 def _get_hpgl_config(device: str | None, page_size: str) -> tuple[PlotterConfig, PaperConfig]:
+    if device is None:
+        device = config_manager.get_command_config("write").get("default_hpgl_device")
     plotter_config = config_manager.get_plotter_config(device)
     if plotter_config is None:
-        raise ValueError(f"no configuration available for plotter '{device}'")
+        available = ", ".join(config_manager.get_plotter_list())
+        if device is None:
+            raise ValueError(
+                "no plotter device specified, use the `--device` option or set "
+                f"`default_hpgl_device` in the config (available devices: {available})"
+            )
+        raise ValueError(
+            f"no configuration available for plotter device '{device}' (available devices: "
+            f"{available})"
+        )
+
     paper_config = plotter_config.paper_config(page_size)
     if paper_config is None:
+        name = plotter_config.name
+        plotter = device if name == device else f"{name} ({device})"
+        available = ", ".join(pc.name for pc in plotter_config.paper_configs)
         raise ValueError(
-            f"no configuration available for paper size '{page_size}' with plotter '{device}'"
+            f"no configuration available for paper size '{page_size}' with plotter "
+            f"'{plotter}' (available paper sizes: {available})"
         )
 
     return plotter_config, paper_config

@@ -358,6 +358,23 @@ def test_read_metadata(tmp_path, svg, expected_metadata):
             assert lc.metadata[k] == v
 
 
+@pytest.mark.parametrize(
+    ["attribs", "expected"],
+    [
+        (
+            'style="stroke:rgb(93.333% 92.941% 91.373% / 0.39216);"',
+            vp.Color(238, 237, 233, 100),
+        ),
+        ('stroke="rgb(255 0 0 / 0.2)" stroke-opacity="0.5"', vp.Color(255, 0, 0, 128)),
+    ],
+)
+def test_read_css_color4_stroke(tmp_path, attribs, expected):
+    svg = f'<?xml version="1.0"?><svg><line x1="0" y1="0" x2="10" y2="10" {attribs} /></svg>'
+    lc, _, _ = vp.read_svg(_write_svg_file(tmp_path, svg), quantization=0.1, crop=False)
+
+    assert lc.metadata[vp.METADATA_FIELD_COLOR] == expected
+
+
 def test_read_layer_name(runner):
     res = runner.invoke(
         cli,

@@ -3,12 +3,22 @@ name = "vpype"
 version = "1.16.0a0"
 description = "The Swiss Army knife of vector graphics for pen plotters"
 authors = [
-    { name = "Antoine Beyeler", email = "abeyeler@ab-ware.com>" }
+    { name = "Antoine Beyeler", email = "abeyeler@ab-ware.com" }
 ]
 license = "MIT"
+license-files = ["LICENSE*"]
 readme = "README.md"
-requires-python = ">=3.11, <3.14"
-dynamic = ["classifiers"]
+requires-python = ">=3.12, <3.15"
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Artistic Software",
+    "Topic :: Multimedia :: Graphics",
+]
 
 dependencies = [
     "asteval>=1.0.10",
@@ -17,7 +27,7 @@ dependencies = [
     "multiprocess>=0.70.11",
     "numpy>=2.4.6,<3",
     "pnoise>=0.2.0",
-    "pyphen>=0.14,<0.16",
+    "pyphen>=0.14,<0.20",
     "scipy>=1.6",
     "Shapely>=2.2.0",
     "svgelements>=1.6.10",
@@ -43,59 +53,42 @@ repository = "https://github.com/abey79/vpype"
 vpype = "vpype_cli.cli:cli"
 
 
-[tool.poetry]
-packages = [
-    { include = "vpype" },
-    { include = "vpype_cli" },
-    { include = "vpype_viewer"},
+[dependency-groups]
+dev = [
+    "coverage[toml]>=7.14.1",
+    "mypy>=2.1.0",
+    "packaging>=26.2",
+    "pytest-benchmark>=4.0.0",
+    "pytest-cov>=2.11.0",
+    "pytest-mpl>=0.12",
+    "pytest>=9.0.3",
+    "ruff>=0.15.15",
+    "rust-just>=1.40",
+    "syrupy>=5.3.1",
+    "types-cachetools>=7.0.0.20260518",
+    "types-pillow>=9.4.0.17,<11.0.0.0",
+    "types-setuptools>=82.0.0.20260518",
 ]
-include = [
-    "vpype/*.toml",
-    "vpype/fonts/*.pickle",
-    "vpype_viewer/shaders/*.glsl",
-    "vpype_viewer/resources/*.png",
-    "vpype_viewer/qtviewer/resources/*",
+docs = [
+    "furo>=2022.12.7",
+    "myst_parser>=5.1.0",
+    "sphinx-autobuild>=2021.3.14",
+    "sphinx-autodoc-typehints>=1.18.3",
+    "sphinx-click>=4.3.0",
+    "sphinx-copybutton>=0.5.0",
+    "sphinx>=5.0.2",
 ]
-
-# Poetry autofills license and Python version related items.
-classifiers = [
-    "Development Status :: 5 - Production/Stable",
-    "Environment :: Console",
-    "Topic :: Artistic Software",
-    "Topic :: Multimedia :: Graphics",
-]
-
-
-[tool.poetry.group.dev.dependencies]
-coverage = {extras = ["toml"], version = ">=7.14.1"}
-mypy = ">=2.1.0"
-packaging = ">=26.2"
-pytest = ">=9.0.3"
-pytest-benchmark = ">=4.0.0"
-pytest-cov = ">=2.11.0"
-pytest-mpl = ">=0.12"
-ruff = ">=0.15.15"
-syrupy = ">=5.3.1"
-types-cachetools = ">=7.0.0.20260518"
-types-pillow = ">=9.4.0.17,<11.0.0.0"
-types-setuptools = ">=82.0.0.20260518"
-
-[tool.poetry.group.docs]
-optional = true
-
-[tool.poetry.group.docs.dependencies]
-furo = ">=2022.12.7"
-myst_parser = ">=5.1.0"
-sphinx = ">=5.0.2"
-sphinx-autobuild = ">=2021.3.14"
-sphinx-autodoc-typehints= ">=1.18.3"
-sphinx-click = ">=4.3.0"
-sphinx-copybutton = ">=0.5.0"
 
 
 [build-system]
-requires = ["poetry-core>=2.0.0,<3.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = ["vpype", "vpype_cli", "vpype_viewer"]
+module-root = ""
+# uv_build does not honor .gitignore
+source-exclude = [".DS_Store", ".*_cache"]
 
 [tool.pytest.ini_options]
 addopts = "--mpl --mpl-baseline-path tests/data/baseline --benchmark-disable"
@@ -139,7 +132,7 @@ exclude_lines = [
 
 [tool.ruff]
 line-length = 95
-target-version = "py311"
+target-version = "py312"
 exclude = ["examples", "scripts"]
 
 [tool.ruff.lint]

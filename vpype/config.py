@@ -145,6 +145,8 @@ class PlotterConfig:
             return all(math.isclose(aa, bb) for aa, bb in zip(a, b))
 
         for pc in self.paper_configs:
+            if pc.paper_size is None:
+                continue  # the paper takes its size from the page size
             if _isclose_tuple(pc.paper_size, page_size) or _isclose_tuple(
                 pc.paper_size, tuple(reversed(page_size))
             ):

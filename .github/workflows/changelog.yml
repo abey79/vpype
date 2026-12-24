@@ -1,0 +1,36 @@
+name: Changelog
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+# only the latest event has the current labels
+concurrency:
+  group: changelog-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2  # the merge commit and its parents
+
+      - name: Validate fragments
+        run: python3 scripts/changelog.py check
+
+      - name: Require a fragment or a label
+        if: >-
+          !contains(github.event.pull_request.labels.*.name, 'bug') &&
+          !contains(github.event.pull_request.labels.*.name, 'exclude from changelog')
+        run: |
+          changed=$(git diff --name-only --diff-filter=AMR HEAD^1 HEAD -- ':(glob)changelog.d/*.md' ':!changelog.d/README.md')
+          if [ -z "$changed" ]; then
+            echo "::error::Add or edit a fragment in changelog.d/ (see changelog.d/README.md), or set the 'bug' or 'exclude from changelog' label."
+            exit 1
+          fi
+          echo "$changed"
