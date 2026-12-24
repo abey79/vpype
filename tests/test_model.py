@@ -395,6 +395,71 @@ def test_line_collection_merge_no_flip(lines, merge_lines):
     assert _line_set_oriented(lc) == _line_set_oriented(merge_lines)
 
 
+@pytest.mark.parametrize(
+    ("lines", "flip", "expected"),
+    [
+        # A nearer turn competes with a straight continuation.
+        ([[-1, 0], [0, 1j], [0.001, 1]], True, [[-1, 0, 0.001, 1], [0, 1j]]),
+        # Endpoints with duplicate vertices still have a meaningful tangent.
+        (
+            [[-1, 0, 0], [0, 1j], [0.001, 0.001, 1]],
+            True,
+            [[-1, 0, 0, 0.001, 0.001, 1], [0, 1j]],
+        ),
+        # The straight continuation is the end of a reversed line.
+        ([[1, 0], [0, 1j], [-1, -0.001]], True, [[1, 0, -0.001, -1], [0, 1j]]),
+        # At the start of a line, prefer an aligned predecessor.
+        ([[0, 1], [1j, 0], [-1, -0.001]], False, [[-1, -0.001, 0, 1], [1j, 0]]),
+        # A candidate requiring flipping is unavailable with flip=False.
+        ([[-1, 0], [0, 1j], [1, 0.001]], False, [[-1, 0, 0, 1j], [1, 0.001]]),
+        # A collinear candidate beyond tolerance cannot be chosen.
+        ([[-1, 0], [0, 1j], [0.02, 1]], True, [[-1, 0, 0, 1j], [0.02, 1]]),
+        # A U-turn is not a straight continuation.
+        ([[-1, 0], [0, -0.5], [0.001, 1]], True, [[-1, 0, 0.001, 1], [0, -0.5]]),
+        # A zero-length line has no direction, so it is merged by proximity.
+        ([[-1, 0], [0, 0], [0.001, 1j]], True, [[-1, 0, 0, 0, 0.001, 1j]]),
+        ([[0, 0], [0.002, 1], [0.001, 1j]], False, [[0, 0, 0.001, 1j], [0.002, 1]]),
+    ],
+)
+def test_line_collection_merge_prefers_straight_continuation(lines, flip, expected):
+    lc = LineCollection(lines)
+    lc.merge(0.01, flip=flip)
+
+    assert _line_set_oriented(lc) == _line_set_oriented(expected)
+
+
+def test_line_collection_merge_tolerance_is_exclusive():
+    lc = LineCollection([[0, 10], [11, 20]])
+    lc.merge(1)
+    assert len(lc) == 2
+
+    lc.merge(1.001)
+    assert len(lc) == 1
+
+
+def test_line_collection_merge_straight_with_rounded_coordinates():
+    """Rounding makes collinear segments slightly non-parallel, they must still be matched."""
+
+    def pt(x, y):
+        p = complex(x, y) * np.exp(1j * np.radians(17))
+        return complex(round(p.real, 3), round(p.imag, 3))
+
+    # A 3x3 "#" pattern: at each crossing, going straight competes with turning.
+    rows = [[pt(x, y) for x in (0, 10, 20, 30)] for y in (10, 20)]
+    columns = [[pt(x, y) for y in (0, 10, 20, 30)] for x in (10, 20)]
+    # The last segments come first, so that ties are not resolved in favor of going straight.
+    segments = [line[i : i + 2] for i in (2, 1, 0) for line in columns + rows]
+
+    lc = LineCollection(segments)
+    lc.merge(0.01)
+
+    assert len(lc) == 4
+    for line in lc:
+        directions = np.diff(line)[np.abs(np.diff(line)) > 0.01]
+        assert len(directions) == 3
+        assert np.allclose(np.angle(directions / directions[0]), 0, atol=np.radians(1))
+
+
 def test_document_clone():
     doc = Document()
     doc.add(LineCollection([(0, 1)]), 1)

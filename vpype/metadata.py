@@ -1,9 +1,45 @@
 from __future__ import annotations
 
+import colorsys
 import dataclasses
 import pathlib
+import re
 
 import svgelements
+
+_CSS_NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?%?"
+_CSS_COLOR_RE = re.compile(
+    rf"\s*(rgb|hsl)a?\(\s*({_CSS_NUM})(?:deg)?\s+({_CSS_NUM})\s+({_CSS_NUM})\s*"
+    rf"(?:/\s*({_CSS_NUM})\s*)?\)\s*",
+    re.IGNORECASE,
+)
+
+
+def _parse_css_color(value: str) -> tuple[int, int, int, int] | None:
+    """Parse the space-separated ``rgb()`` and ``hsl()`` CSS syntax, e.g.
+    ``rgb(50% 25% 100% / 0.5)``, which svgelements reads as black.
+
+    Returns:
+        RGBA values in the 0-255 range, or None if ``value`` uses another syntax
+    """
+    mo = _CSS_COLOR_RE.fullmatch(value)
+    if mo is None:
+        return None
+
+    def _num(s: str, full: float) -> float:  # "x%" means x% of full
+        return float(s[:-1]) * full / 100 if s.endswith("%") else float(s)
+
+    def _clamp(v: float) -> int:
+        return round(min(max(v, 0.0), 255.0))
+
+    if mo[1].lower() == "hsl":
+        hue = _num(mo[2], 360) / 360 % 1
+        sat, light = (min(max(float(mo[i].rstrip("%")) / 100, 0.0), 1.0) for i in (3, 4))
+        r, g, b = (_clamp(v * 255) for v in colorsys.hls_to_rgb(hue, light, sat))
+    else:
+        r, g, b = (_clamp(_num(mo[i], 255)) for i in (2, 3, 4))
+    a = 255 if mo[5] is None else _clamp(_num(mo[5], 1) * 255)
+    return r, g, b, a
 
 
 @dataclasses.dataclass(frozen=True)
@@ -42,7 +78,11 @@ class Color:
         if isinstance(red, svgelements.Color | Color):
             svgc = red
         elif isinstance(red, str):
-            svgc = svgelements.Color(red)
+            css_rgba = _parse_css_color(red)
+            if css_rgba is not None:
+                red, green, blue, alpha = css_rgba
+            else:
+                svgc = svgelements.Color(red)
         if svgc is not None:
             red, green, blue, alpha = svgc.red, svgc.green, svgc.blue, svgc.alpha
 

@@ -18,7 +18,6 @@ Release date: UNRELEASED
 * Fixed layers being merged when reading a SVG whose groups share the same `inkscape:label` (e.g. as produced by `splitdist` followed by `write`); the `inkscape:label` attribute is now ignored when it would assign the same layer ID to two groups, in which case the `id` attribute (or, lacking digits, the group's appearing order) is used instead (#855)
 * Fixed reversed paths (e.g. after `reverse --flip`) crashing the viewer (#875, thanks to @snowyukitty)
 * Fixed the width of the `executive` page size, which was 1mm too wide (185.15mm instead of 7.25in, i.e. 184.15mm) (#883,thanks to @zzoraemon043)
-* Fixed `read` setting the `vp_pen_width` property to the CSS default (1.0) for SVG elements that do not specify a `stroke-width`; the property is now only set when a `stroke-width` is actually specified (#407)
 
 ### Other changes
 
