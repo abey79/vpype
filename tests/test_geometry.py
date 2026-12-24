@@ -182,6 +182,7 @@ def test_round_corners_next_to_curve():
 @pytest.mark.parametrize(
     ("points", "kwargs"),
     [
+        ([], {}),
         ([0, 10], {}),
         ([0, 10, 0], {}),  # U-turn
         ([0, 10, 0], {"tolerance": 0}),

@@ -16,7 +16,7 @@ __all__ = [
 ]
 
 # Rounding a very sharp corner removes a long tip. The radius is reduced such that the path
-# never moves by more than this many times the requested radius, which is enough for the full
+# moves by at most about this many times the requested radius, which is enough for the full
 # radius with inside angles down to 30°.
 _MAX_TIP_REMOVAL = 3
 
@@ -261,11 +261,15 @@ def round_corners(
             (0 is straight ahead, 180 is a U-turn)
         quantization: maximum length of the segments approximating the arcs
         tolerance: corners are left untouched if rounding them would move the path by less
-            than this distance, or if their radius would be smaller than this distance
+            than this distance, or if their radius would be smaller than this distance; also
+            the maximum gap between both ends of a path for it to be considered closed
 
     Returns:
         the line with rounded corners
     """
+    if len(line) < 3:
+        return line
+
     closed = len(line) > 3 and is_closed(line, tolerance)
     points = line[np.hstack([True, np.diff(line) != 0])]
     if closed:
@@ -337,7 +341,8 @@ def round_corners(
         p0, p3 = _point(start), _point(stop)
         p1 = p0 + handle * _direction(start, "left")
         p2 = p3 - handle * _direction(stop, "right")
-        n = max(2, math.ceil((abs(p1 - p0) + abs(p2 - p1) + abs(p3 - p2)) / quantization))
+        max_speed = 3 * max(abs(p1 - p0), abs(p2 - p1), abs(p3 - p2))
+        n = max(2, math.ceil(max_speed / quantization))
         t = np.linspace(0, 1, n + 1)
         sections.append(_section(current, start))
         sections.append(
