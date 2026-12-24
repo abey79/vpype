@@ -13,6 +13,7 @@ import vpype as vp
 from .cli import cli
 from .decorators import global_processor, layer_processor
 from .types import (
+    AngleType,
     ChoiceType,
     IntegerType,
     LayerType,
@@ -35,6 +36,7 @@ __all__ = (
     "pagesize",
     "reloop",
     "reverse",
+    "roundcorners",
     "snap",
     "splitall",
     "splitdist",
@@ -754,6 +756,80 @@ def pagerotate(document: vp.Document, clockwise: bool, orientation: str | None):
 
     document.page_size = h, w
     return document
+
+
+@cli.command(group="Operations")
+@click.argument("radius", type=LengthType(), required=True)
+@click.option(
+    "-a",
+    "--angle",
+    type=AngleType(),
+    default="30",
+    help="Only round corners where the path turns by more than this angle, where 0 is "
+    "straight ahead and 180 is a U-turn (default: 30).",
+)
+@click.option(
+    "-q",
+    "--quantization",
+    type=LengthType(),
+    default="0.1mm",
+    help="Maximum length of segments approximating the arcs (default: 0.1mm).",
+)
+@click.option(
+    "-t",
+    "--tolerance",
+    type=LengthType(),
+    default="0.05mm",
+    help="Leave corners untouched if rounding them would make a smaller difference than this "
+    "(default: 0.05mm).",
+)
+@layer_processor
+def roundcorners(
+    lines: vp.LineCollection,
+    radius: float,
+    angle: float,
+    quantization: float,
+    tolerance: float,
+) -> vp.LineCollection:
+    """Round the corners of paths with a given RADIUS.
+
+    The radius is reduced where there is not enough space, for example when corners are close
+    to each other, and for corners sharper than 30° so as to not remove too much of their tip.
+    U-turns are left untouched.
+
+    Curves are made of many small segments. The `--angle` option controls which points are
+    considered corners rather than being part of a curve.
+
+    Only corners within a path are rounded. Use `linemerge` first if the lines are not joined.
+
+    Examples:
+
+        Round corners with a 1mm radius:
+
+            vpype [...] linemerge roundcorners 1mm [...]
+
+        Only round right angles and sharper corners:
+
+            vpype [...] roundcorners --angle 80 1mm [...]
+    """
+
+    if radius <= 0:
+        raise click.BadParameter("radius must be greater than zero")
+    if not 0 <= angle <= 180:
+        raise click.BadParameter("angle must be between 0 and 180 degrees")
+    if quantization <= 0:
+        raise click.BadParameter("quantization must be greater than zero")
+    if tolerance < 0:
+        raise click.BadParameter("tolerance must not be negative")
+
+    return lines.clone(
+        [
+            vp.round_corners(
+                line, radius, angle=angle, quantization=quantization, tolerance=tolerance
+            )
+            for line in lines
+        ]
+    )
 
 
 @cli.command(group="Operations")

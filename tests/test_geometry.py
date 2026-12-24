@@ -117,3 +117,86 @@ def test_is_closed():
 )
 def test_line_length(line, length):
     assert vp.line_length(np.array(line, dtype=complex)) == length
+
+
+def _round_corners(points, radius, angle=30.0, quantization=0.1, tolerance=0.01):
+    return vp.round_corners(
+        np.array(points, dtype=complex),
+        radius,
+        angle=angle,
+        quantization=quantization,
+        tolerance=tolerance,
+    )
+
+
+def _distances_to(points, center):
+    return np.abs(np.array(points) - center)
+
+
+def test_round_corners_right_angle():
+    line = _round_corners([0, 10, 10 + 10j], 2)
+
+    assert line[0] == 0
+    assert line[-1] == 10 + 10j
+    assert _distances_to(line[1:-1], 8 + 2j) == pytest.approx(2, rel=1e-3)
+    assert line[1] == pytest.approx(8)
+    assert line[-2] == pytest.approx(10 + 2j)
+    assert np.max(np.abs(np.diff(line[1:-1]))) <= 0.1
+
+
+@pytest.mark.parametrize("start", range(4))
+def test_round_corners_closed(start):
+    square = np.roll([0, 10, 10 + 10j, 10j], -start)
+    line = _round_corners([*square, square[0]], 2)
+
+    assert line[0] == line[-1]
+    assert vp.line_length(line) == pytest.approx(4 * 6 + 2 * np.pi * 2, rel=1e-3)
+
+
+def test_round_corners_closed_seam_not_on_corner():
+    line = _round_corners([5, 10, 10 + 10j, 10j, 0, 5], 2)
+
+    assert line[0] == line[-1]
+    assert vp.line_length(line) == pytest.approx(4 * 6 + 2 * np.pi * 2, rel=1e-3)
+
+
+def test_round_corners_radius_limited_by_neighboring_corner():
+    # the corners share the 2-long segment, but the end of the path can be used fully
+    line = _round_corners([0, 10, 10 + 2j, 20 + 2j], 5)
+    assert line[1] == pytest.approx(9)
+    assert line[-2] == pytest.approx(11 + 2j)
+
+    line = _round_corners([0, 10, 10 + 2j], 5)
+    assert line[1] == pytest.approx(8)
+    assert line[-1] == 10 + 2j
+
+
+def test_round_corners_next_to_curve():
+    # the arc must extend past the first segment of the curve, which is 0.08 long
+    curve = 10 * np.exp(1j * np.linspace(0, np.pi / 2, 200)) - 10
+    line = _round_corners([-10, *curve], 2)
+
+    assert np.min(_distances_to(line, 0)) == pytest.approx(2 * (np.sqrt(2) - 1), rel=0.2)
+
+
+@pytest.mark.parametrize(
+    ("points", "kwargs"),
+    [
+        ([0, 10], {}),
+        ([0, 10, 0], {}),  # U-turn
+        ([0, 10, 20 + 5j], {}),  # turns by less than 30°
+        ([0, 10, 10 + 10j], {"angle": 100}),
+        ([0, 10, 10 + 10j], {"tolerance": 1}),  # would move the path by 0.83
+        (vp.circle(0, 0, 10, quantization=0.5), {}),
+        ([1, 1, 1], {}),
+        ([0, 1, 1, 0, 0], {}),
+    ],
+)
+def test_round_corners_untouched(points, kwargs):
+    assert np.array_equal(_round_corners(points, 2, **kwargs), np.array(points))
+
+
+def test_round_corners_ignores_small_steps():
+    """Small gaps, e.g. from `linemerge`, don't prevent a corner from being rounded."""
+    line = _round_corners([0, 10, 10.005 + 0.005j, 10 + 10j], 2)
+    assert np.min(_distances_to(line, 10)) == pytest.approx(2 * (np.sqrt(2) - 1), abs=0.02)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -81,6 +82,7 @@ MINIMAL_COMMANDS = [
     Command("pagesize 10inx15in", keeps_page_size=False),
     Command("stat"),
     Command("snap 1"),
+    Command("roundcorners 1mm"),
     Command("reverse"),
     Command("reverse --flip"),
     Command("layout a4", keeps_page_size=False),
@@ -537,6 +539,15 @@ def test_filter():
     assert len(execute_single_line("filter --not-closed", [0, 5, 5j])) == 1
 
 
+def test_roundcorners():
+    doc = execute("rect 0 0 100 100 color red roundcorners -q 1 10")
+    layer = doc.layers[1]
+
+    assert layer.property(vp.METADATA_FIELD_COLOR) == vp.Color("red")
+    assert len(layer) == 1
+    assert layer.length() == pytest.approx(4 * 80 + 2 * math.pi * 10, rel=1e-3)
+
+
 @pytest.mark.parametrize("pitch", [0.1, 1, 5, 10, 20, 50, 100, 200, 500])
 def test_snap_no_duplicate(pitch: float):
     """Snap should return no duplicated points and reject lines that degenerate into a single
@@ -841,6 +852,10 @@ def test_stat_bounds_are_plain_floats(runner):
     ["cmd", "message"],
     [
         ("random -n 3 snap 0", "pitch must be greater than zero"),
+        ("random -n 3 roundcorners 0", "radius must be greater than zero"),
+        ("random -n 3 roundcorners -a 181 1", "angle must be between 0 and 180 degrees"),
+        ("random -n 3 roundcorners -q 0 1", "quantization must be greater than zero"),
+        ("random -n 3 roundcorners -t -1 1", "tolerance must not be negative"),
         ("random -n 3 squiggles -p 0", "period and quantization must be greater than zero"),
         ("random -n 3 squiggles -q 0", "period and quantization must be greater than zero"),
         ("random -n 3 linesimplify -t -1", "tolerance must not be negative"),
