@@ -395,6 +395,36 @@ def test_line_collection_merge_no_flip(lines, merge_lines):
     assert _line_set_oriented(lc) == _line_set_oriented(merge_lines)
 
 
+@pytest.mark.parametrize(
+    ("lines", "flip", "expected"),
+    [
+        # A nearer turn competes with a straight continuation.
+        ([[-1, 0], [0, 1j], [0.001, 1]], True, [[-1, 0, 0.001, 1], [0, 1j]]),
+        # Endpoints with duplicate vertices still have a meaningful tangent.
+        (
+            [[-1, 0, 0], [0, 1j], [0.001, 0.001, 1]],
+            True,
+            [[-1, 0, 0, 0.001, 0.001, 1], [0, 1j]],
+        ),
+        # The straight continuation is the end of a reversed line.
+        ([[1, 0], [0, 1j], [-1, -0.001]], True, [[1, 0, -0.001, -1], [0, 1j]]),
+        # At the start of a line, prefer an aligned predecessor.
+        ([[0, 1], [1j, 0], [-1, -0.001]], False, [[-1, -0.001, 0, 1], [1j, 0]]),
+        # A candidate requiring flipping is unavailable with flip=False.
+        ([[-1, 0], [0, 1j], [1, 0.001]], False, [[-1, 0, 0, 1j], [1, 0.001]]),
+        # A collinear candidate beyond tolerance cannot be chosen.
+        ([[-1, 0], [0, 1j], [0.02, 1]], True, [[-1, 0, 0, 1j], [0.02, 1]]),
+        # A U-turn is not a straight continuation.
+        ([[-1, 0], [0, -0.5], [0.001, 1]], True, [[-1, 0, 0.001, 1], [0, -0.5]]),
+    ],
+)
+def test_line_collection_merge_prefers_straight_continuation(lines, flip, expected):
+    lc = LineCollection(lines)
+    lc.merge(0.01, flip=flip)
+
+    assert _line_set_oriented(lc) == _line_set_oriented(expected)
+
+
 def test_document_clone():
     doc = Document()
     doc.add(LineCollection([(0, 1)]), 1)
