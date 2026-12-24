@@ -218,3 +218,18 @@ def test_round_corners_ignores_small_steps():
     """Small gaps, e.g. from `linemerge`, don't prevent a corner from being rounded."""
     line = _round_corners([0, 10, 10.005 + 0.005j, 10 + 10j], 2)
     assert np.min(_distances_to(line, 10)) == pytest.approx(2 * (np.sqrt(2) - 1), abs=0.02)
+
+
+def test_round_corners_ignores_small_spikes():
+    line = _round_corners([0, 10, 10 + 0.005j, 10, 10 + 10j], 2)
+    assert np.array_equal(line, _round_corners([0, 10, 10 + 10j], 2))
+
+
+def test_round_corners_nearly_closed_through_start():
+    """The path goes through its starting point just before its end."""
+    line = _round_corners([0, 10, 10 + 10j, 0, 0.005], 2)
+    expected = _round_corners([0, 10, 10 + 10j, 0], 2)
+
+    assert line[0] == line[-1]
+    # the seam may be on a different corner
+    assert np.sort_complex(line[1:]) == pytest.approx(np.sort_complex(expected[1:]))

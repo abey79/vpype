@@ -780,8 +780,9 @@ def pagerotate(document: vp.Document, clockwise: bool, orientation: str | None):
     "--tolerance",
     type=LengthType(),
     default="0.05mm",
-    help="Leave corners untouched if rounding them would make a smaller difference than this "
-    "(default: 0.05mm).",
+    help="Leave corners untouched if rounding them would make a smaller difference than this. "
+    "Also the length under which steps between two corners are removed, and the maximum gap "
+    "between both ends of a path for it to be considered closed (default: 0.05mm).",
 )
 @layer_processor
 def roundcorners(

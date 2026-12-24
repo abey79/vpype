@@ -217,6 +217,14 @@ def _turn_angles(points: np.ndarray, closed: bool) -> np.ndarray:
     return np.hstack([0, np.angle(directions[1:] / directions[:-1]), 0])
 
 
+def _remove_duplicates(points: np.ndarray, closed: bool) -> np.ndarray:
+    """Remove points identical to the previous one, whose direction is undefined."""
+    keep = points != np.roll(points, 1)
+    if not closed:
+        keep[0] = True
+    return points[keep]
+
+
 def _remove_small_steps(
     points: np.ndarray, closed: bool, min_turn: float, tolerance: float
 ) -> np.ndarray:
@@ -239,7 +247,8 @@ def _remove_small_steps(
         drop = (idx + 1) % len(points)
         if not closed:
             drop[drop == len(points) - 1] -= 1
-        points = np.delete(points, drop)
+        # removing the tip of a small spike leaves two identical points
+        points = _remove_duplicates(np.delete(points, drop), closed)
     return points
 
 
@@ -252,7 +261,8 @@ def round_corners(
     path, and for corners with an inside angle of less than 30°. Next to curves, the arc is
     approximate and blends with the curve.
 
-    The seam of closed paths may be moved.
+    The seam of closed paths may be moved, and segments shorter than `tolerance` between two
+    corners are removed.
 
     Args:
         line: the line to process
@@ -271,14 +281,15 @@ def round_corners(
         return line
 
     closed = len(line) > 3 and is_closed(line, tolerance)
-    points = line[np.hstack([True, np.diff(line) != 0])]
-    if closed:
-        points = points[:-1]
+    points = _remove_duplicates(line[:-1] if closed else line, closed)
     if len(points) < 3:
         return line
 
     min_turn = math.radians(angle)
     points = _remove_small_steps(points, closed, min_turn, tolerance)
+    if len(points) < 3:
+        return line
+
     turns = np.abs(_turn_angles(points, closed))
     corners = np.flatnonzero(turns > min_turn)
     if len(corners) == 0:
@@ -354,6 +365,5 @@ def round_corners(
 
     result = np.hstack(sections)
     result = result[np.hstack([True, np.abs(np.diff(result)) > 1e-9])]
-    if closed:
-        result[-1] = result[0]
+    result[-1] = result[0] if closed else line[-1]
     return result

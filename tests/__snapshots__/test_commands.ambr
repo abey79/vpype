@@ -1220,7 +1220,10 @@
     -q, --quantization LENGTH  Maximum length of segments approximating the arcs
                                (default: 0.1mm).
     -t, --tolerance LENGTH     Leave corners untouched if rounding them would make
-                               a smaller difference than this (default: 0.05mm).
+                               a smaller difference than this. Also the length
+                               under which steps between two corners are removed,
+                               and the maximum gap between both ends of a path for
+                               it to be considered closed (default: 0.05mm).
     -l, --layer LID            Target layer(s) or 'all'.
     --help                     Show this message and exit.
   
