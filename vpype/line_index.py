@@ -63,6 +63,56 @@ class LineIndex:
         self.available[idx] = False
         return self.lines[idx]
 
+    def _find_best_join(
+        self, line: np.ndarray, max_dist: float, *, prepend: bool, flip: bool
+    ) -> tuple[int | None, bool]:
+        """Prefer a straight continuation over a closer turn within the distance limit."""
+        p = line[0] if prepend else line[-1]
+        inward = self._endpoint_direction(line, reverse=not prepend)
+        direction = -inward if inward is not None else None
+        best: tuple[bool, float, bool, int] | None = None
+
+        indexes = [(self.index, False)]
+        if self.reverse:
+            indexes.append((self.rindex, True))
+
+        for index, reverse in indexes:
+            if not flip and reverse != prepend:
+                continue
+            for idx in index.query_ball_point((p.real, p.imag), max_dist):
+                if not self.available[idx]:
+                    continue
+                other = self.lines[idx]
+                distance = abs((other[-1] if reverse else other[0]) - p)
+                # KDTree.query(), used by find_nearest_within(), excludes the upper bound.
+                if distance >= max_dist:
+                    continue
+                other_direction = self._endpoint_direction(other, reverse=reverse)
+                straight = (
+                    direction is not None
+                    and other_direction is not None
+                    and abs(direction - other_direction) <= 1e-9
+                )
+                # Prioritize co-linear, same-direction tangents; otherwise retain proximity.
+                # If both orientations are tied, prefer forward, then the original index.
+                key = (not straight, distance, reverse, idx)
+                if best is None or key < best:
+                    best = key
+
+        if best is None:
+            return None, False
+        return best[3], best[2]
+
+    @staticmethod
+    def _endpoint_direction(line: np.ndarray, *, reverse: bool) -> complex | None:
+        """Get the unit vector pointing into a line from its start or end."""
+        endpoint = line[-1] if reverse else line[0]
+        for point in line[-2::-1] if reverse else line[1:]:
+            delta = point - endpoint
+            if delta != 0:
+                return complex(delta / abs(delta))
+        return None
+
     def find_nearest_within(self, p: complex, max_dist: float) -> tuple[int | None, bool]:
         """Find the closest line, assuming a maximum admissible distance.
         Returns a tuple of (idx, reverse), where `idx` may be None if nothing is found.
