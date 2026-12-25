@@ -110,10 +110,14 @@ def format_length(value: float, unit: str, full_precision: bool = True) -> str:
     else:
         raise ValueError(f"unknown unit '{unit}'")
 
-    scaled_values = zip((value / UNITS[unit] for unit in units), units)
-    picked_value, picked_unit = sorted(
-        scaled_values, key=lambda x: abs(math.log10(abs(x[0])) - 0.5) if abs(x[0]) > 0 else 0
-    )[0]
+    # Only consider units for which the value is at least 1 (with some tolerance for rounding
+    # errors, e.g. 100cm must be 1m), and fall back to the smallest unit.
+    scaled_values = [(value / UNITS[unit], unit) for unit in units]
+    picked_value, picked_unit = min(
+        (x for x in scaled_values if abs(x[0]) >= 1 - 1e-9),
+        key=lambda x: abs(math.log10(abs(x[0])) - 0.5),
+        default=scaled_values[0],
+    )
 
     if full_precision:
         return str(picked_value) + picked_unit
