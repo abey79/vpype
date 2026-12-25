@@ -9,12 +9,13 @@ import os
 import sys
 
 import moderngl as mgl
-from PySide6.QtCore import QEvent, QSettings, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QSettings, QSize, QSizeF, Qt, Signal
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
     QMouseEvent,
     QNativeGestureEvent,
+    QPageSize,
     QScreen,
     QSurfaceFormat,
     QWheelEvent,
@@ -472,18 +473,21 @@ class QtViewer(QWidget):
             UnitType.IMPERIAL: "in",
             UnitType.PIXELS: "px",
         }[self._viewer_widget.engine.unit_type]
-        to_px = vp.UNITS[unit]
-        text = f"Page: {width / to_px:.6g} × {height / to_px:.6g} {unit}"
+        text = (
+            f"Page: {vp.format_length(width, unit, full_precision=False)} × "
+            f"{vp.format_length(height, unit, full_precision=False)}"
+        )
 
-        # Allow half a pixel of rounding error (e.g. when reading an SVG with integer
-        # dimensions), and compare independent of paper orientation. 'tight' is a sentinel.
-        for name, size in vp.PAGE_SIZES.items():
-            if name != "tight" and all(
-                math.isclose(a, b, rel_tol=0, abs_tol=0.5)
-                for a, b in zip(sorted(document.page_size), sorted(size))
-            ):
-                text += f" ({name.capitalize()})"
-                break
+        # Qt's fuzzy match recognizes standard paper sizes in either orientation.
+        if all(math.isfinite(value) and value > 0 for value in (width, height)):
+            size_mm = QSizeF(width / vp.UNITS["mm"], height / vp.UNITS["mm"])
+            page_id = QPageSize.id(
+                size_mm,
+                QPageSize.Unit.Millimeter,
+                QPageSize.SizeMatchPolicy.FuzzyOrientationMatch,
+            )
+            if page_id != QPageSize.PageSizeId.Custom:
+                text += f" ({QPageSize.name(page_id)})"
 
         self._status_bar.showMessage(text)
 
