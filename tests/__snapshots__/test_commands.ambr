@@ -1368,9 +1368,16 @@
   
     Print human-readable statistics on the current geometries.
   
+    By default, metric units are used. Use `--unit` to choose another unit system
+    (`metric` or `imperial`) or a specific unit (e.g. `px`).
+  
+    With a unit system, the unit of each length is chosen based on its value,
+    while the page size and bounds are always in millimeters (`metric`) or inches
+    (`imperial`).
+  
   Options:
     -u, --unit [metric|imperial|px|in|inch|ft|yd|mi|mm|cm|m|km|pc|pt]
-                                    Unit or unit system to use for length display.
+                                    Unit or unit system to use for display.
                                     [default: metric]
     --help                          Show this message and exit.
   
