@@ -38,3 +38,7 @@ docs-clean:
 # assemble the changelog fragments into CHANGELOG.md (use --dry-run to preview)
 changelog version *args='':
   uv run python scripts/changelog.py build {{version}} {{args}}
+
+# check that all locked runtime dependencies have a wheel for a Python version (e.g. 3.15), on this platform
+check-python version:
+  UV_PROJECT_ENVIRONMENT=.venv-check-python uv sync --locked --all-extras --no-default-groups --no-install-project --no-build --dry-run --python {{version}}
