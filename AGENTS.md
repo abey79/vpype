@@ -12,11 +12,9 @@
 
 ## Commands
 
-- `uv sync --all-extras --all-groups`: set up the environment.
-- `uv run vpype ...`: run the working tree. A bare `vpype` may be a separate, globally installed version.
-- `uv run just test [ARGS]`: run the tests (e.g. `uv run just test tests/test_files.py`).
-- `uv run just format` and `uv run just lint`: format, then check with ruff and mypy.
-- `uv run just docs-build`: build the documentation.
+Development tasks are `just` recipes. Run `uv run just --list` to see them, and read the `justfile` for details. When adding or changing a recipe, keep the comment above it accurate: it is the documentation shown by `--list`.
+
+To run the working tree, use `uv run vpype ...`. A bare `vpype` may be a separate, globally installed version.
 
 ## Rules
 

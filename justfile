@@ -6,14 +6,16 @@ install:
 update-deps:
   uv lock --upgrade
 
-# run all tests
+# run the tests, all by default (accepts pytest arguments, e.g. tests/test_files.py)
 test *args='':
   uv run pytest {{args}}
 
+# format the code and fix lint errors where possible (ruff)
 format:
   uv run ruff format vpype vpype_cli vpype_viewer tests
   uv run ruff check --fix --output-format=full vpype vpype_cli vpype_viewer tests
 
+# check linting, formatting, and types without changing files (ruff, mypy)
 lint:
   uv run ruff check --output-format=full vpype vpype_cli vpype_viewer tests
   uv run ruff format --check vpype vpype_cli vpype_viewer tests
@@ -31,7 +33,7 @@ docs-build:
 docs-live:
   uv run --group docs sphinx-autobuild docs docs/_build/html/
 
-# clean the documentations build file
+# delete the documentation build files
 docs-clean:
   rm -rf docs/_build docs/api
 
