@@ -37,14 +37,40 @@ def test_convert_length_fail():
 def test_format_length():
     assert vp.format_length(1_000.12345657, "metric") == "26.461599788414585cm"
     assert vp.format_length(1_000.12345657, "metric", False) == "26.462cm"
-    assert vp.format_length(1_000_000.12345657, "metric", False) == "0.265km"
+    assert vp.format_length(1_000_000.12345657, "metric", False) == "264.583m"
     assert vp.format_length(0.12345657, "metric", False) == "0.03266mm"
 
     assert vp.format_length(1_000.12345657, "imperial") == "10.417952672604168in"
-    assert vp.format_length(1_000_000.12345657, "imperial") == "0.16440448157627216mi"
-    assert vp.format_length(10_000.12345657, "imperial") == "2.8935542409056714yd"
+    assert vp.format_length(1_000_000.12345657, "imperial") == "868.055662722717ft"
+    assert vp.format_length(10_000.12345657, "imperial") == "8.680662722717013ft"
 
     assert vp.format_length(1_000_000.12345657, "mm") == "264583.36599788413mm"
+
+
+@pytest.mark.parametrize(
+    "length unit_system expected".split(),
+    [
+        ("0in", "imperial", "0in"),
+        ("12in", "imperial", "12.000in"),
+        ("35in", "imperial", "35.000in"),
+        ("36in", "imperial", "3.000ft"),
+        ("5279ft", "imperial", "5279.000ft"),
+        ("5280ft", "imperial", "1.000mi"),
+        ("0mm", "metric", "0mm"),
+        ("9mm", "metric", "9.000mm"),
+        ("10mm", "metric", "1.000cm"),
+        ("1cm", "metric", "1.000cm"),
+        ("99cm", "metric", "99.000cm"),
+        ("100cm", "metric", "1.000m"),  # 0.9999999999999999m due to rounding
+        ("999m", "metric", "999.000m"),
+        ("1000m", "metric", "1.000km"),
+        ("-11in", "imperial", "-11.000in"),
+        ("-36in", "imperial", "-3.000ft"),
+        ("-0.05mm", "metric", "-0.05mm"),
+    ],
+)
+def test_format_length_unit_choice(length, unit_system, expected):
+    assert vp.format_length(vp.convert_length(length), unit_system, False) == expected
 
 
 def test_format_length_zero():
