@@ -28,7 +28,7 @@
 
 ## Python versions
 
-`requires-python` has a lower bound only. Do not add an upper bound: it does not protect users, as pip silently installs an old *vpype* release instead, and uv ignores it when installing *vpype* as a package.
+`requires-python` has a lower bound only. Do not add an upper bound: it does not protect users, as pip silently installs an old *vpype* release instead, and uv ignores it when installing *vpype* as a package. In the repository, `.python-version` makes uv use the recommended version for development.
 
 CI tests only the oldest supported version and the recommended one. Versions in between are supported but not tested.
 
@@ -40,7 +40,7 @@ This is the latest version that *vpype* and all its dependencies are tested with
 2. If it fails, keep the current version and mention which dependency is blocking. Do not work around it by pinning an older dependency.
 3. If it passes, propose the bump as a separate PR. Update:
    - `.github/workflows/`: `PRIMARY_PYTHON` and the matrix in `python-lint-tests.yml`, and the versions in `release.yml` and `benchmarks.yml`
-   - `.readthedocs.yml`
+   - `.python-version` and `.readthedocs.yml`
    - the classifiers in `pyproject.toml`
    - `README.md`, `docs/install.rst`, and `docs/index.rst`
    - the changelog fragment
