@@ -4,7 +4,7 @@
 
 ## Layout
 
-- `vpype/`: core library and public API (geometry, document model, SVG/HPGL I/O). Plotter and paper definitions are in `vpype/vpype_config.toml`.
+- `vpype/`: core library and public API (geometry, document model, SVG/HPGL I/O). Plotter definitions, including their paper configurations, are in `vpype/vpype_config.toml`. Generic page sizes are in `vpype/utils.py`.
 - `vpype_cli/`: the CLI, with commands grouped by theme.
 - `vpype_viewer/`: the viewer (ModernGL and PySide6). Its dependencies are optional (`all` extra): `vpype` and `vpype_cli` must keep working without them.
 - `tests/`: pytest suite, with reference data in `tests/data/`.
@@ -21,14 +21,14 @@
 ## Rules
 
 - **Never edit `CHANGELOG.md` for a change.** Add a fragment to `changelog.d/`, or edit the existing one if the change builds on unreleased work. Read `changelog.d/README.md` first.
-- Every Python file starts with `from __future__ import annotations` (enforced by ruff).
+- Python files in `vpype*/` and `tests/` must have `from __future__ import annotations` as their first import (enforced by ruff).
 - Command docstrings are the user-facing help. New commands must also be added to `docs/reference.rst`.
 - After changing dependencies or `requires-python` in `pyproject.toml`, run `uv lock` and commit `uv.lock`.
 - Do not regenerate reference images or SVGs (`--store-ref-images`, `--store-ref-svg`) just to make a test pass: the output change must be intended.
 
 ## Python versions
 
-`requires-python` has a lower bound only. Do not add an upper bound: it does not protect users, as pip silently installs an old *vpype* release instead, and uv ignores it.
+`requires-python` has a lower bound only. Do not add an upper bound: it does not protect users, as pip silently installs an old *vpype* release instead, and uv ignores it when installing *vpype* as a package.
 
 CI tests only the oldest supported version and the recommended one. Versions in between are supported but not tested.
 
@@ -36,7 +36,7 @@ CI tests only the oldest supported version and the recommended one. Versions in 
 
 This is the latest version that *vpype* and all its dependencies are tested with. When updating dependencies or preparing a release, check whether a newer stable Python version can be recommended:
 
-1. Run `uv run just check-python 3.X`. It fails if a locked dependency has no wheel for that version. It only covers the current platform: CI has the final say.
+1. Run `uv run just check-python 3.X`. It fails if a locked runtime dependency has no wheel for that version. It only covers the current platform: CI has the final say.
 2. If it fails, keep the current version and mention which dependency is blocking. Do not work around it by pinning an older dependency.
 3. If it passes, propose the bump as a separate PR. Update:
    - `.github/workflows/`: `PRIMARY_PYTHON` and the matrix in `python-lint-tests.yml`, and the versions in `release.yml` and `benchmarks.yml`
@@ -54,4 +54,4 @@ Keep it until it gets in the way. Raise it only if **both** conditions are met:
 
 "Latest" means the latest stable Python release, not the version *vpype* recommends.
 
-When raising it, update `requires-python`, the classifiers, and ruff's `target-version` in `pyproject.toml`, the CI matrix, `README.md`, `docs/install.rst`, and the changelog fragment, then run `uv lock`.
+When raising it, update `requires-python`, the classifiers, and ruff's `target-version` in `pyproject.toml`, the CI matrix, `README.md`, `docs/install.rst`, and the changelog fragment, then run `uv lock`, `uv run just format`, and `uv run just lint`.
