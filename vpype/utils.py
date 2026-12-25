@@ -41,10 +41,14 @@ UNITS = {
     "pt": 96.0 / 72.0,
 }
 
-UNIT_SYSTEMS = {
-    "metric": ["mm", "cm", "m", "km"],
-    "imperial": ["in", "ft", "yd", "mi"],
+# length (in pixels) from which each unit is used by format_length(), in increasing order
+_UNIT_SWITCH_POINTS = {
+    "metric": {"mm": 0.0, "cm": UNITS["cm"], "m": UNITS["m"], "km": UNITS["km"]},
+    # inches are customary well past one foot, e.g. for paper sizes
+    "imperial": {"in": 0.0, "ft": 36.0 * UNITS["in"], "mi": UNITS["mi"]},
 }
+
+UNIT_SYSTEMS = {system: list(units) for system, units in _UNIT_SWITCH_POINTS.items()}
 
 ANGLE_UNITS = {
     "deg": 1.0,
@@ -92,7 +96,10 @@ def format_length(value: float, unit: str, full_precision: bool = True) -> str:
     """Convert a length in pixel to a string representation with the provided unit or unit
     system.
 
-    The representation is for display only and
+    With a unit system, the unit depends on the length:
+
+    * ``metric``: mm, then cm from 1cm, m from 1m, and km from 1km
+    * ``imperial``: in, then ft from 36in, and mi from 1mi
 
     Args:
         value: the value to convert (in pixels)
@@ -104,24 +111,21 @@ def format_length(value: float, unit: str, full_precision: bool = True) -> str:
         a string representation of the length
     """
     if unit in UNITS:
-        units = [unit]
-    elif unit in UNIT_SYSTEMS:
-        units = UNIT_SYSTEMS[unit]
+        picked_unit = unit
+    elif unit in _UNIT_SWITCH_POINTS:
+        picked_unit = UNIT_SYSTEMS[unit][0]
+        for candidate, switch_point in _UNIT_SWITCH_POINTS[unit].items():
+            # the tolerance is for rounding errors, e.g. 100cm must be 1m
+            if abs(value) >= switch_point * (1 - 1e-9):
+                picked_unit = candidate
     else:
         raise ValueError(f"unknown unit '{unit}'")
 
-    # Only consider units for which the value is at least 1 (with some tolerance for rounding
-    # errors, e.g. 100cm must be 1m), and fall back to the smallest unit.
-    scaled_values = [(value / UNITS[unit], unit) for unit in units]
-    picked_value, picked_unit = min(
-        (x for x in scaled_values if abs(x[0]) >= 1 - 1e-9),
-        key=lambda x: abs(math.log10(abs(x[0])) - 0.5),
-        default=scaled_values[0],
-    )
+    picked_value = value / UNITS[picked_unit]
 
     if full_precision:
         return str(picked_value) + picked_unit
-    elif picked_value < 0.1:
+    elif abs(picked_value) < 0.1:
         return f"{picked_value:.4g}" + picked_unit
     else:
         return f"{picked_value:.3f}" + picked_unit
