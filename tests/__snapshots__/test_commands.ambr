@@ -1369,7 +1369,10 @@
     Print human-readable statistics on the current geometries.
   
   Options:
-    --help  Show this message and exit.
+    -u, --unit [metric|imperial|px|in|inch|ft|yd|mi|mm|cm|m|km|pc|pt]
+                                    Unit or unit system to use for length display.
+                                    [default: metric]
+    --help                          Show this message and exit.
   
   '''
 # ---

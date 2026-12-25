@@ -837,6 +837,20 @@ def test_stat_bounds_are_plain_floats(runner):
     assert "np.float64" not in result.output
 
 
+def test_stat_units(runner):
+    metric = runner.invoke(cli, "line 0 0 100mm 0 stat", catch_exceptions=False)
+    assert metric.exit_code == 0
+    assert "Length: 10.000cm" in metric.output
+
+    imperial = runner.invoke(cli, "line 0 0 2in 0 stat -u imperial", catch_exceptions=False)
+    assert imperial.exit_code == 0
+    assert "Length: 2.000in" in imperial.output
+
+    px = runner.invoke(cli, "line 0 0 50 0 stat -u px", catch_exceptions=False)
+    assert px.exit_code == 0
+    assert "Length: 50.000px" in px.output
+
+
 @pytest.mark.parametrize(
     ["cmd", "message"],
     [

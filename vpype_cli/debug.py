@@ -6,6 +6,7 @@ import json
 from collections.abc import Iterable, Sequence
 from typing import Any
 
+import click
 import numpy as np
 
 import vpype as vp
@@ -130,13 +131,32 @@ def _format_bounds(bounds) -> str:
     return str(tuple(float(v) for v in bounds))
 
 
+def _format_length(value: float, unit: str) -> str:
+    return vp.format_length(float(value), unit, full_precision=False)
+
+
+def _format_page_size(page_size: tuple[float, float] | None, unit: str) -> str:
+    if page_size is None:
+        return "None"
+    return f"({_format_length(page_size[0], unit)}, {_format_length(page_size[1], unit)})"
+
+
 @cli.command(group="Output")
+@click.option(
+    "-u",
+    "--unit",
+    type=click.Choice([*vp.UNIT_SYSTEMS.keys(), *vp.UNITS.keys()], case_sensitive=False),
+    default="metric",
+    show_default=True,
+    help="Unit or unit system to use for length display.",
+)
 @global_processor
-def stat(document: vp.Document):
+def stat(document: vp.Document, unit: str):
     """Print human-readable statistics on the current geometries."""
 
+    unit = unit.lower()
     print("========= Stats ========= ")
-    print(f"Current page size: {document.page_size}")
+    print(f"Current page size: {_format_page_size(document.page_size, unit)}")
     length_tot = 0.0
     pen_up_length_tot = 0.0
     for layer_id in sorted(document.layers.keys()):
@@ -145,32 +165,34 @@ def stat(document: vp.Document):
         pen_up_length, pen_up_mean, pen_up_median = layer.pen_up_length()
         length_tot += length
         pen_up_length_tot += pen_up_length
+        seg_count = layer.segment_count()
         print(f"Layer {layer_id}")
-        print(f"  Length: {length}")
-        print(f"  Pen-up length: {pen_up_length}")
-        print(f"  Total length: {length + pen_up_length}")
-        print(f"  Mean pen-up length: {pen_up_mean}")
-        print(f"  Median pen-up length: {pen_up_median}")
+        print(f"  Length: {_format_length(length, unit)}")
+        print(f"  Pen-up length: {_format_length(pen_up_length, unit)}")
+        print(f"  Total length: {_format_length(length + pen_up_length, unit)}")
+        print(f"  Mean pen-up length: {_format_length(pen_up_mean, unit)}")
+        print(f"  Median pen-up length: {_format_length(pen_up_median, unit)}")
         print(f"  Path count: {len(layer)}")
-        print(f"  Segment count: {layer.segment_count()}")
+        print(f"  Segment count: {seg_count}")
         print(
             "  Mean segment length:",
-            str(length / layer.segment_count() if layer.segment_count() else "n/a"),
+            _format_length(length / seg_count, unit) if seg_count else "n/a",
         )
         print(f"  Bounds: {_format_bounds(layer.bounds())}")
         print("  Properties:")
         for key, value in layer.metadata.items():
             print(f"    {key}: {value!r}")
+    tot_seg_count = document.segment_count()
     print("Totals")
     print(f"  Layer count: {len(document.layers)}")
-    print(f"  Length: {length_tot}")
-    print(f"  Pen-up length: {pen_up_length_tot}")
-    print(f"  Total length: {length_tot + pen_up_length_tot}")
+    print(f"  Length: {_format_length(length_tot, unit)}")
+    print(f"  Pen-up length: {_format_length(pen_up_length_tot, unit)}")
+    print(f"  Total length: {_format_length(length_tot + pen_up_length_tot, unit)}")
     print(f"  Path count: {sum(len(layer) for layer in document.layers.values())}")
-    print(f"  Segment count: {document.segment_count()}")
+    print(f"  Segment count: {tot_seg_count}")
     print(
         "  Mean segment length:",
-        str(length_tot / document.segment_count() if document.segment_count() else "n/a"),
+        _format_length(length_tot / tot_seg_count, unit) if tot_seg_count else "n/a",
     )
     print(f"  Bounds: {_format_bounds(document.bounds())}")
     print("  Global properties:")
