@@ -833,14 +833,14 @@ def test_splitdist_preserves_metadata():
 @pytest.mark.parametrize(
     ["cmd", "expected"],
     [
-        ("line 0 0 100mm 0 stat", "  Length: 10.000cm\n"),
-        ("line 0 0 2in 0 stat -u imperial", "  Length: 2.000in\n"),
-        ("line 0 0 50 0 stat -u px", "  Length: 50.000px\n"),
-        ("pagesize 5cmx150cm stat", "page size: (50.000mm, 1500.000mm)\n"),
-        ("pagesize letter stat -u imperial", "page size: (8.500in, 11.000in)\n"),
+        ("line 0 0 100mm 0 stat", "  Length: 10cm\n"),
+        ("line 0 0 2in 0 stat -u imperial", "  Length: 2in\n"),
+        ("line 0 0 50 0 stat -u px", "  Length: 50px\n"),
+        ("pagesize 5cmx150cm stat", "page size: (50mm, 1500mm)\n"),
+        ("pagesize letter stat -u imperial", "page size: (8.5in, 11in)\n"),
         ("stat", "page size: None\n"),
-        ("line 1mm 2mm 10mm 2m stat", "  Bounds: (1.000mm, 2.000mm, 10.000mm, 2000.000mm)\n"),
-        ("line 1 2 10 20 stat -u px", "  Bounds: (1.000px, 2.000px, 10.000px, 20.000px)\n"),
+        ("line 1mm 2mm 10mm 2m stat", "  Bounds: (1mm, 2mm, 10mm, 2000mm)\n"),
+        ("line 1 2 10 20 stat -u px", "  Bounds: (1px, 2px, 10px, 20px)\n"),
     ],
 )
 def test_stat_units(runner, cmd, expected):

@@ -105,7 +105,7 @@ def format_length(value: float, unit: str, full_precision: bool = True) -> str:
         value: the value to convert (in pixels)
         unit: unit (from :data:`vpype.UNITS`) or unit system (from :data:`vp.UNIT_SYSTEMS`)
         full_precision: if False, the return string will use a limited precision best suited
-            for informative display
+            for informative display, without trailing zeros
 
     Returns:
         a string representation of the length
@@ -128,7 +128,7 @@ def format_length(value: float, unit: str, full_precision: bool = True) -> str:
     elif abs(picked_value) < 0.1:
         return f"{picked_value:.4g}" + picked_unit
     else:
-        return f"{picked_value:.3f}" + picked_unit
+        return np.format_float_positional(picked_value, precision=3, trim="-") + picked_unit
 
 
 def convert_length(value: str | float) -> float:
