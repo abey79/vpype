@@ -9,7 +9,7 @@ This page explain how to install *vpype* for end-users. If you intend to develop
 
 .. note::
 
-  The recommended Python version is 3.14. *vpype* is also compatible with Python 3.12 and 3.13.
+  The recommended Python version is 3.14, as it is the latest version *vpype* and all its dependencies are tested with. *vpype* requires Python 3.12 or later. Newer versions than the recommended one may work, but some dependencies (in particular those needed by the viewer) may not be readily available for them. This is why the commands on this page include ``--python 3.14``.
 
 The recommended way to install *vpype* is with `uv`_, a fast Python package and project manager that can also manage Python installations and install standalone tools (similar to ``pipx``). With ``uv tool install``, you do not need to install Python yourself: ``uv`` will download a suitable pre-built Python interpreter automatically and isolate *vpype* in its own environment.
 
