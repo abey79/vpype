@@ -6,6 +6,7 @@ import json
 from collections.abc import Iterable, Sequence
 from typing import Any
 
+import click
 import numpy as np
 
 import vpype as vp
@@ -123,20 +124,40 @@ class DebugData:
         return self.has_layers(lids) and len(self.layers.keys()) == len(lids)
 
 
-def _format_bounds(bounds) -> str:
-    """Format bounds as a plain tuple of floats (no NumPy scalar repr)."""
-    if bounds is None:
+def _format_length(value: float, unit: str) -> str:
+    return vp.format_length(float(value), unit, full_precision=False)
+
+
+def _format_coordinates(values: Iterable[float] | None, unit: str) -> str:
+    """Format values with a common unit (the smallest one if `unit` is a unit system)."""
+    if values is None:
         return "None"
-    return str(tuple(float(v) for v in bounds))
+    common_unit = vp.UNIT_SYSTEMS.get(unit, [unit])[0]
+    return f"({', '.join(_format_length(v, common_unit) for v in values)})"
 
 
 @cli.command(group="Output")
+@click.option(
+    "-u",
+    "--unit",
+    type=click.Choice([*vp.UNIT_SYSTEMS.keys(), *vp.UNITS.keys()], case_sensitive=False),
+    default="metric",
+    show_default=True,
+    help="Unit or unit system to use for display.",
+)
 @global_processor
-def stat(document: vp.Document):
-    """Print human-readable statistics on the current geometries."""
+def stat(document: vp.Document, unit: str):
+    """Print human-readable statistics on the current geometries.
+
+    By default, metric units are used. Use `--unit` to choose another unit system (`metric` or
+    `imperial`) or a specific unit (e.g. `px`).
+
+    With a unit system, the unit of each length is chosen based on its value, while the page
+    size and bounds are always in millimeters (`metric`) or inches (`imperial`).
+    """
 
     print("========= Stats ========= ")
-    print(f"Current page size: {document.page_size}")
+    print(f"Current page size: {_format_coordinates(document.page_size, unit)}")
     length_tot = 0.0
     pen_up_length_tot = 0.0
     for layer_id in sorted(document.layers.keys()):
@@ -146,33 +167,37 @@ def stat(document: vp.Document):
         length_tot += length
         pen_up_length_tot += pen_up_length
         print(f"Layer {layer_id}")
-        print(f"  Length: {length}")
-        print(f"  Pen-up length: {pen_up_length}")
-        print(f"  Total length: {length + pen_up_length}")
-        print(f"  Mean pen-up length: {pen_up_mean}")
-        print(f"  Median pen-up length: {pen_up_median}")
+        print(f"  Length: {_format_length(length, unit)}")
+        print(f"  Pen-up length: {_format_length(pen_up_length, unit)}")
+        print(f"  Total length: {_format_length(length + pen_up_length, unit)}")
+        print(f"  Mean pen-up length: {_format_length(pen_up_mean, unit)}")
+        print(f"  Median pen-up length: {_format_length(pen_up_median, unit)}")
         print(f"  Path count: {len(layer)}")
         print(f"  Segment count: {layer.segment_count()}")
         print(
             "  Mean segment length:",
-            str(length / layer.segment_count() if layer.segment_count() else "n/a"),
+            _format_length(length / layer.segment_count(), unit)
+            if layer.segment_count()
+            else "n/a",
         )
-        print(f"  Bounds: {_format_bounds(layer.bounds())}")
+        print(f"  Bounds: {_format_coordinates(layer.bounds(), unit)}")
         print("  Properties:")
         for key, value in layer.metadata.items():
             print(f"    {key}: {value!r}")
     print("Totals")
     print(f"  Layer count: {len(document.layers)}")
-    print(f"  Length: {length_tot}")
-    print(f"  Pen-up length: {pen_up_length_tot}")
-    print(f"  Total length: {length_tot + pen_up_length_tot}")
+    print(f"  Length: {_format_length(length_tot, unit)}")
+    print(f"  Pen-up length: {_format_length(pen_up_length_tot, unit)}")
+    print(f"  Total length: {_format_length(length_tot + pen_up_length_tot, unit)}")
     print(f"  Path count: {sum(len(layer) for layer in document.layers.values())}")
     print(f"  Segment count: {document.segment_count()}")
     print(
         "  Mean segment length:",
-        str(length_tot / document.segment_count() if document.segment_count() else "n/a"),
+        _format_length(length_tot / document.segment_count(), unit)
+        if document.segment_count()
+        else "n/a",
     )
-    print(f"  Bounds: {_format_bounds(document.bounds())}")
+    print(f"  Bounds: {_format_coordinates(document.bounds(), unit)}")
     print("  Global properties:")
     for key, value in document.metadata.items():
         print(f"    {key}: {value!r}")

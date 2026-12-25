@@ -830,11 +830,23 @@ def test_splitdist_preserves_metadata():
         )
 
 
-def test_stat_bounds_are_plain_floats(runner):
-    result = runner.invoke(cli, "line 0 0 10 20 stat", catch_exceptions=False)
+@pytest.mark.parametrize(
+    ["cmd", "expected"],
+    [
+        ("line 0 0 100mm 0 stat", "  Length: 10cm\n"),
+        ("line 0 0 2in 0 stat -u imperial", "  Length: 2in\n"),
+        ("line 0 0 50 0 stat -u px", "  Length: 50px\n"),
+        ("pagesize 5cmx150cm stat", "page size: (50mm, 1500mm)\n"),
+        ("pagesize letter stat -u imperial", "page size: (8.5in, 11in)\n"),
+        ("stat", "page size: None\n"),
+        ("line 1mm 2mm 10mm 2m stat", "  Bounds: (1mm, 2mm, 10mm, 2000mm)\n"),
+        ("line 1 2 10 20 stat -u px", "  Bounds: (1px, 2px, 10px, 20px)\n"),
+    ],
+)
+def test_stat_units(runner, cmd, expected):
+    result = runner.invoke(cli, cmd, catch_exceptions=False)
     assert result.exit_code == 0
-    assert "Bounds: (0.0, 0.0, 10.0, 20.0)" in result.output
-    assert "np.float64" not in result.output
+    assert expected in result.output
 
 
 @pytest.mark.parametrize(
