@@ -4,8 +4,9 @@ import shutil
 
 from PySide6.QtCore import QSettings
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QStatusBar
 
+import vpype as vp
 from vpype_viewer import UnitType
 from vpype_viewer.qtviewer import viewer
 
@@ -37,5 +38,55 @@ def test_reopen_viewer_after_changing_units(tmp_path, monkeypatch):
     assert window._viewer_widget.engine.unit_type == UnitType.PIXELS
     assert window._settings.value("unit_type") == "PIXELS"
     assert window._settings.value("show_rulers", True, type=bool) is False
+    window.close()
+    app.processEvents()
+
+
+def test_viewer_page_size_status(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication(["vpype", "-platform", "offscreen"])
+    monkeypatch.setattr(
+        viewer,
+        "QSettings",
+        lambda: QSettings(str(tmp_path / "viewer.ini"), QSettings.Format.IniFormat),
+    )
+    window = viewer.QtViewer(vp.Document(page_size=vp.PAGE_SIZES["a4"]))
+    status = window.findChild(QStatusBar)
+    assert status is not None
+    assert window.layout().indexOf(status) >= 0
+    assert status.currentMessage() == "Page: 210 × 297 mm (A4)"
+
+    # Switching documents and orientation updates the actual widget.
+    window.set_document(vp.Document(page_size=vp.PAGE_SIZES["a4"][::-1]))
+    assert status.currentMessage() == "Page: 297 × 210 mm (A4)"
+
+    # A size read back from whole SVG pixel dimensions still identifies the paper format.
+    window.set_document(vp.Document(page_size=tuple(round(v) for v in vp.PAGE_SIZES["a4"])))
+    assert status.currentMessage().endswith(" (A4)")
+    width, height = vp.PAGE_SIZES["a4"]
+    window.set_document(vp.Document(page_size=(width + 1, height)))
+    assert not status.currentMessage().endswith(" (A4)")
+
+    # Units follow the existing toolbar menu and refresh without switching documents.
+    window.set_document(vp.Document(page_size=vp.PAGE_SIZES["letter"]))
+    imperial = next(a for a in window.findChildren(QAction) if a.data() == UnitType.IMPERIAL)
+    imperial.trigger()
+    assert status.currentMessage() == "Page: 8.5 × 11 in (Letter)"
+    pixel = next(a for a in window.findChildren(QAction) if a.data() == UnitType.PIXELS)
+    pixel.trigger()
+    assert status.currentMessage() == "Page: 816 × 1056 px (Letter)"
+
+    # Custom sizes show dimensions without a misleading inferred format.
+    window.set_document(vp.Document(page_size=(100, 200)))
+    assert status.currentMessage() == "Page: 100 × 200 px"
+    window.set_document(vp.Document(page_size=vp.PAGE_SIZES["tight"]))
+    assert status.currentMessage() == "Page: 0 × 0 px"
+
+    for document in (vp.Document(), None):
+        window.set_document(document)
+        assert status.currentMessage() == ""
+    metric = next(a for a in window.findChildren(QAction) if a.data() == UnitType.METRIC)
+    metric.trigger()
+    assert status.currentMessage() == ""
+
     window.close()
     app.processEvents()
