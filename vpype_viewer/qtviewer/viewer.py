@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMenu,
     QSizePolicy,
+    QStatusBar,
     QToolBar,
     QToolButton,
     QVBoxLayout,
@@ -435,12 +436,17 @@ class QtViewer(QWidget):
         widget = QWidget()
         widget.setLayout(self._hlayout)
 
+        # display the current page dimensions below the viewer
+        self._status_bar = QStatusBar()
+        self._status_bar.setSizeGripEnabled(False)
+
         # setup global vertical layout
         layout = QVBoxLayout()
         layout.setSpacing(0)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._toolbar)
         layout.addWidget(widget)
+        layout.addWidget(self._status_bar)
         self.setLayout(layout)
 
         if document is not None:
@@ -452,6 +458,34 @@ class QtViewer(QWidget):
     def set_document(self, document: vp.Document | None) -> None:
         self._viewer_widget.set_document(document)
         self._update_layer_menu()
+        self._update_page_size()
+
+    def _update_page_size(self) -> None:
+        document = self._viewer_widget.document()
+        if document is None or document.page_size is None:
+            self._status_bar.clearMessage()
+            return
+
+        width, height = document.page_size
+        unit = {
+            UnitType.METRIC: "mm",
+            UnitType.IMPERIAL: "in",
+            UnitType.PIXELS: "px",
+        }[self._viewer_widget.engine.unit_type]
+        to_px = vp.UNITS[unit]
+        text = f"Page: {width / to_px:.6g} × {height / to_px:.6g} {unit}"
+
+        # Allow half a pixel of rounding error (e.g. when reading an SVG with integer
+        # dimensions), and compare independent of paper orientation. 'tight' is a sentinel.
+        for name, size in vp.PAGE_SIZES.items():
+            if name != "tight" and all(
+                math.isclose(a, b, rel_tol=0, abs_tol=0.5)
+                for a, b in zip(sorted(document.page_size), sorted(size))
+            ):
+                text += f" ({name.capitalize()})"
+                break
+
+        self._status_bar.showMessage(text)
 
     def _update_layer_menu(self):
         layer_menu = QMenu(self._layer_visibility_btn)
@@ -512,6 +546,7 @@ class QtViewer(QWidget):
         val = UnitType(sender.data())
         self._viewer_widget.engine.unit_type = val
         self._settings.setValue("unit_type", val.name)
+        self._update_page_size()
 
 
 def show(
