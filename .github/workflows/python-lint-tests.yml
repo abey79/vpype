@@ -22,7 +22,8 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        python-version: ['3.12', '3.13', '3.14']
+        # oldest supported and recommended versions only (see AGENTS.md)
+        python-version: ['3.12', '3.14']
         os: [ubuntu-latest, macos-latest, windows-latest]
     defaults:
       run:
@@ -44,7 +45,7 @@ jobs:
         uv run python --version
 
     - name: Lint and static analysis
-      if: matrix.os == 'ubuntu-latest' && matrix.python-version == env.PRIMARY_PYTHON  # no need to run that 9x
+      if: matrix.os == 'ubuntu-latest' && matrix.python-version == env.PRIMARY_PYTHON  # no need to run that 6x
       run: |
         uv run --no-sync just lint
 
