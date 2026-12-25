@@ -360,17 +360,9 @@ Plotting with paint is a tricky process where the brush must be regularly dipped
     end \
     write output.svg
 
-For this to work, each layer in ``input.svg`` must have a name and an explicit, uniform SVG stroke color.
-The layer name selects the corresponding ``dip_COLORNAME.svg`` file via ``%_name%``, while
-``%_color%`` restores the layer's stroke color after the dipping patterns have been inserted.
-For example, if the layers are named "red" and "blue", set their strokes to red and blue respectively,
-and provide both ``dip_red.svg`` and ``dip_blue.svg``.
+For this to work, each layer in ``input.svg`` must be named after its color and, for each such color, a file named ``dip_COLORNAME.svg`` must exist. For example, if ``input.svg`` has two layers named "red" and "blue", then the ``dip_red.svg`` and ``dip_blue.svg`` files must exist.
 
-Naming a layer "red" does not assign a stroke color to it. If its stroke is not specified, or
-its paths use different stroke colors, the ``vp_color`` layer property may be absent. In that case,
-this recipe cannot restore the intended layer color.
-Use ``vpype read input.svg proplist -l all`` to check that each layer has both ``vp_name`` and
-``vp_color`` before running the recipe.
+The layer name is only used to find the dipping file. The output color comes from the ``vp_color`` property, which is only set if all paths in the layer have the same stroke color. Otherwise, the layer is black in the output. Use ``vpype read input.svg proplist -l all`` to check, and set any missing color after the :ref:`cmd_read` command, e.g. with ``color -l 1 red``.
 
 The output file will have the same layers as the input file, but they will start with the corresponding dipping pattern, which will also be interspersed regularly based on the cumulative drawing distance provided to the :ref:`cmd_splitdist` command.
 
