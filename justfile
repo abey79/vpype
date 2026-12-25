@@ -10,10 +10,10 @@ update-deps:
 test *args='':
   uv run pytest {{args}}
 
-# format the code and fix lint errors where possible (ruff)
+# fix lint errors where possible and format the code (ruff)
 format:
-  uv run ruff format vpype vpype_cli vpype_viewer tests
   uv run ruff check --fix --output-format=full vpype vpype_cli vpype_viewer tests
+  uv run ruff format vpype vpype_cli vpype_viewer tests
 
 # check linting, formatting, and types without changing files (ruff, mypy)
 lint:
