@@ -23,6 +23,7 @@ To run the working tree, use `uv run vpype ...`. A bare `vpype` may be a separat
 - Command docstrings are the user-facing help. New commands must also be added to `docs/reference.rst`.
 - After changing dependencies or `requires-python` in `pyproject.toml`, run `uv lock` and commit `uv.lock`.
 - Do not regenerate reference images or SVGs (`--store-ref-images`, `--store-ref-svg`) just to make a test pass: the output change must be intended.
+- When opening a PR from a fork, keep maintainer edits enabled: do not use `gh pr create --no-maintainer-edit`, and set `maintainer_can_modify` to `true` if you use the API. If the user objects, respect that and mention it in the PR.
 
 ## Python versions
 

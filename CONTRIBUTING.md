@@ -79,3 +79,10 @@ Added a `lineshuffle` command to randomize the plotting order of lines
 The type is one of `feature`, `bugfix`, `api`, or `misc`. The PR number and contributor acknowledgement are added automatically at release time. See [`changelog.d/README.md`](https://github.com/abey79/vpype/blob/master/changelog.d/README.md) for details, including the labels that maintainers can set when no fragment is needed, and how to change an entry during the release candidate phase.
 
 Maintainers assemble the fragments into `CHANGELOG.md` when making a release (see [`RELEASE.md`](https://github.com/abey79/vpype/blob/master/RELEASE.md)).
+
+
+## Opening a pull request
+
+When you open a pull request from your fork, please keep "Allow edits and access to secrets by maintainers" ticked, so that maintainers can push small fixes to your branch.
+
+GitHub mentions secrets because your fork contains GitHub Actions workflows: someone who can edit them could potentially read secrets that you added to the fork, or access its other branches. If you are not comfortable with that, untick the box and mention it in the pull request.
