@@ -16,12 +16,13 @@ A release is prepared, tagged, and published from its own branch, which is then 
    - preview: `uv run just changelog X.Y.Z[rcW] --dry-run`
    - release candidate: `uv run just changelog X.Y.ZrcW` (creates or updates the `X.Y.Z` section)
    - final release: `uv run just changelog X.Y.Z --date YYYY-MM-DD`
-   - review and edit the result, as it is included in the docs and the GitHub release; later runs keep manual edits, as long as the PR numbers remain
-5. Commit, push, and open a draft PR to `master` titled `Release X.Y.Z`, with the `exclude from changelog` label. Point out anything that needs the maintainer's attention.
+   - check the result and fix obvious mistakes; later runs keep manual edits, as long as the PR numbers remain
+5. Commit, push, and open a draft PR to `master` titled `Release X.Y.Z`, with the `exclude from changelog` label.
+6. The maintainer **always** reviews the new `CHANGELOG.md` section, and edits it or asks for changes: it becomes the release notes, in the docs and on GitHub. An agent must ask for this review explicitly, with a link to the section and a list of the entries that look unclear, incomplete, or wrong. This applies again whenever entries are added or changed, e.g. for another release candidate.
 
 ## 2. Ship a release candidate
 
-1. Wait for the maintainer's go-ahead, and for CI to pass on the last commit of the branch.
+1. Wait for the maintainer to approve the release notes and give the go-ahead, and for CI to pass on the last commit of the branch.
 2. Tag that commit with the exact version, and push the tag: `git tag X.Y.ZrcW && git push origin X.Y.ZrcW`
 3. Watch the [release workflow](.github/workflows/release.yml). It checks the tag, the changelog, and CI, then waits for the maintainer's approval before publishing to PyPI and creating a GitHub pre-release. An agent must never give this approval, even if its credentials allow it: share the link to the run and wait.
 4. Check the published package: `uvx --refresh --from "vpype[all]==X.Y.ZrcW" vpype --version`
