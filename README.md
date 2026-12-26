@@ -121,7 +121,7 @@ Load several SVG files and save them as a single, multi-layer SVG file (e.g. for
 ```bash
 $ vpype \
   forfile "*.svg" \
-    read --layer %_i% %_path% \
+    read --layer %_i+1% %_path% \
   end \
   write output.svg
 ```
