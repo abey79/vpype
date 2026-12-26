@@ -96,7 +96,8 @@ jobs:
           verbose: true
 
   # ----------------------------------------
-  # Pre-releases are published right away, final releases are left as a draft to review.
+  # Runs once the package is on PyPI. The GitHub release is public right away for
+  # pre-releases, and a draft for the maintainer to review and publish for final releases.
   github-release:
     needs: pypi-upload
     runs-on: ubuntu-latest
