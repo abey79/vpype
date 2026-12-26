@@ -9,11 +9,14 @@ entries into the release's section of `CHANGELOG.md`, and deletes the fragments.
 It can run several times for the same version, e.g. once per release candidate: existing
 entries are kept as they are, and new ones are added.
 
+`notes` checks that the changelog is ready for a release, and prints its release notes.
+
 Usage:
     python scripts/changelog.py check
     python scripts/changelog.py build 1.16.0rc1 --dry-run
     python scripts/changelog.py build 1.16.0rc1
     python scripts/changelog.py build 1.16.0 --date 2027-01-15
+    python scripts/changelog.py notes 1.16.0
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -117,6 +120,12 @@ def release_version(version: str) -> str:
     return match.group(1)
 
 
+def full_version(version: str) -> str:
+    """Validate a version and return it unchanged, e.g. `1.16.0rc1`."""
+    release_version(version)
+    return version
+
+
 def fragment_paths() -> list[Path]:
     return sorted(p for p in FRAGMENT_DIR.glob("*.md") if p.name != "README.md")
 
@@ -182,11 +191,19 @@ def _git(*args: str) -> str:
     return _run("git", *args)
 
 
-def last_release_tag() -> str:
-    # final releases only: `1.15.0`, not `1.15.0rc1`
-    return _git(
-        "describe", "--tags", "--abbrev=0", "--match", "[0-9]*", "--exclude", "*[a-z]*"
-    ).strip()
+def last_release_tag(version: str) -> str:
+    """Return the tag of the latest final release before `version`."""
+
+    # Not `git describe`: releases are tagged on their release branch, which is squash-merged,
+    # so their tags are not ancestors of `master`.
+    def key(v: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in v.split("."))
+
+    tags = [t for t in _git("tag").splitlines() if re.fullmatch(r"\d+\.\d+\.\d+", t)]
+    earlier = [t for t in tags if key(t) < key(version)]
+    if not earlier:
+        raise ChangelogError(f"no release tag before {version} (run `git fetch --tags`?)")
+    return max(earlier, key=key)
 
 
 def pr_number(subject: str) -> int | None:
@@ -196,7 +213,11 @@ def pr_number(subject: str) -> int | None:
 
 def fetch_merged_prs(since_tag: str) -> dict[int, PullRequest]:
     """Fetch the PRs merged since `since_tag` with a single `gh` call."""
-    since = _git("log", "-1", "--format=%cs", since_tag).strip()
+    # PRs may have been merged to `master` before the tag was created on its release branch. Use
+    # the author dates, which cherry-picks preserve, with a margin for time zones.
+    days = _git("log", "--format=%as", f"{since_tag}..HEAD").split()
+    days = days or [_git("log", "-1", "--format=%as", since_tag).strip()]
+    since = date.fromisoformat(min(days)) - timedelta(days=1)
     output = _run(
         "gh", "pr", "list", "--state", "merged", "--limit", "1000",
         "--search", f"merged:>={since}",
@@ -215,11 +236,17 @@ def fetch_merged_prs(since_tag: str) -> dict[int, PullRequest]:
     return prs
 
 
-def collect_entries(fragments: list[Fragment], changelog_text: str) -> list[Entry]:
-    tag = last_release_tag()
+def collect_entries(
+    fragments: list[Fragment], changelog_text: str, version: str
+) -> list[Entry]:
+    tag = last_release_tag(version)
     commits = _git("log", "--reverse", "--format=%H %s", f"{tag}..HEAD").splitlines()
     order = {sha: i for i, (sha, _, _) in enumerate(c.partition(" ") for c in commits)}
     prs = fetch_merged_prs(tag)
+    for _, _, subject in (c.partition(" ") for c in commits):
+        n = pr_number(subject)
+        if n is not None and n not in prs:
+            print(f"warning: #{n} not found on GitHub, check its entry", file=sys.stderr)
 
     def make_entry(type_: EntryType, text: str, pr_numbers: list[int], first: int) -> Entry:
         authors = []
@@ -336,6 +363,34 @@ def merge_into_changelog(
     return "\n".join(new_lines).rstrip("\n") + "\n", "\n".join(rendered).rstrip("\n") + "\n"
 
 
+def release_notes(changelog_text: str, version: str) -> str:
+    """Return the entries of `version`, checking that they are ready to be released."""
+    final = release_version(version)
+    if leftover := [path.name for path in fragment_paths()]:
+        raise ChangelogError(f"fragments not in CHANGELOG.md: {', '.join(leftover)}")
+    match = re.search(
+        rf"^## {re.escape(final)}\n+Release date: ([^\n]*)\n(.*?)(?=^## |\Z)",
+        changelog_text,
+        re.DOTALL | re.MULTILINE,
+    )
+    if match is None:
+        raise ChangelogError(f"CHANGELOG.md has no section for {final}")
+    if version == final:
+        try:
+            date.fromisoformat(match.group(1).strip())
+        except ValueError:
+            raise ChangelogError(f"the release date of {final} is not set") from None
+    notes = match.group(2).strip()
+    if not notes:
+        raise ChangelogError(f"the section for {final} is empty")
+    return notes + "\n"
+
+
+def cmd_notes(args: argparse.Namespace) -> int:
+    print(release_notes(CHANGELOG.read_text(encoding="utf-8"), args.version), end="")
+    return 0
+
+
 def cmd_check(_: argparse.Namespace) -> int:
     errors = []
     for path in fragment_paths():
@@ -351,7 +406,7 @@ def cmd_check(_: argparse.Namespace) -> int:
 def cmd_build(args: argparse.Namespace) -> int:
     fragments = [parse_fragment(path) for path in fragment_paths()]
     changelog_text = CHANGELOG.read_text(encoding="utf-8")
-    entries = collect_entries(fragments, changelog_text)
+    entries = collect_entries(fragments, changelog_text, args.version)
     new_text, section = merge_into_changelog(changelog_text, args.version, entries, args.date)
 
     if args.dry_run:
@@ -388,6 +443,10 @@ def main() -> int:
         "--dry-run", action="store_true", help="print the release section, change nothing"
     )
     build.set_defaults(func=cmd_build)
+
+    notes = sub.add_parser("notes", help="check and print the notes of a release")
+    notes.add_argument("version", type=full_version, help="exact version, e.g. 1.16.0rc1")
+    notes.set_defaults(func=cmd_notes)
 
     args = parser.parse_args()
     try:

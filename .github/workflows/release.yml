@@ -1,17 +1,21 @@
+# Pushing a version tag publishes it to PyPI. See RELEASE.md for the whole process.
 name: Release
 
 on:
   push:
     tags:
-      - '*.*.*'
+      - '[0-9]+.[0-9]+.[0-9]+*'
+
+permissions: {}
 
 jobs:
   # ----------------------------------------
-  pypi-upload:
+  # Nothing is published unless all of this passes.
+  build:
     runs-on: ubuntu-latest
     permissions:
-      # required for PyPI trusted publishing (OIDC) — no API token needed
-      id-token: write
+      actions: read  # to query the CI runs
+      contents: read
     steps:
       - uses: actions/checkout@v7
 
@@ -21,10 +25,98 @@ jobs:
           python-version: '3.14'
           enable-cache: false
 
+      - name: Check that the tag matches the project version
+        run: |
+          version=$(uv version --short)
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but the version in pyproject.toml is $version."
+            exit 1
+          fi
+
+      # also rejects invalid versions
+      - name: Check the changelog and extract the release notes
+        run: |
+          python3 scripts/changelog.py notes "$GITHUB_REF_NAME" > release-notes.md
+          cat release-notes.md
+
+      # `push` runs only: `pull_request` runs test a merge with the base branch, not this commit
+      - name: Check that CI passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh run list --workflow python-lint-tests.yml --event push --commit "$GITHUB_SHA" \
+            --status success --json databaseId --jq length)
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::No successful CI run for $GITHUB_SHA. If CI is still running, re-run this job once it passes."
+            exit 1
+          fi
+
       - name: Build artifacts
         run: uv build
+
+      - name: Smoke test the wheel
+        working-directory: ${{ runner.temp }}
+        run: |
+          uvx --from "$(ls "$GITHUB_WORKSPACE"/dist/*.whl)" vpype --version
+          uvx --from "$(ls "$GITHUB_WORKSPACE"/dist/*.whl)" vpype rect 1cm 1cm 5cm 5cm write --page-size a5 out.svg
+          test -s out.svg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+
+  # ----------------------------------------
+  pypi-upload:
+    needs: build
+    runs-on: ubuntu-latest
+    # must match the environment of the trusted publisher on PyPI
+    environment:
+      name: pypi
+      url: https://pypi.org/project/vpype/${{ github.ref_name }}/
+    permissions:
+      # required for PyPI trusted publishing (OIDC) — no API token needed
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           verbose: true
+
+  # ----------------------------------------
+  # Runs once the package is on PyPI. The GitHub release is public right away for
+  # pre-releases, and a draft for the maintainer to review and publish for final releases.
+  github-release:
+    needs: pypi-upload
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            kind=--draft
+          else
+            kind=--prerelease
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file release-notes.md "$kind"

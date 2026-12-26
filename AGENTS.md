@@ -19,6 +19,7 @@ To run the working tree, use `uv run vpype ...`. A bare `vpype` may be a separat
 ## Rules
 
 - **Never edit `CHANGELOG.md` for a change.** Add a fragment to `changelog.d/`, or edit the existing one if the change builds on unreleased work. Read `changelog.d/README.md` first.
+- **Never push a tag without the maintainer's explicit go-ahead for that version.** It publishes to PyPI, which cannot be undone. See `RELEASE.md`.
 - Python files in `vpype*/` and `tests/` must have `from __future__ import annotations` as their first import (enforced by ruff).
 - Command docstrings are the user-facing help. New commands must also be added to `docs/reference.rst`.
 - After changing dependencies or `requires-python` in `pyproject.toml`, run `uv lock` and commit `uv.lock`.
