@@ -248,6 +248,10 @@ def collect_entries(
         if n is not None and n not in prs:
             print(f"warning: #{n} not found on GitHub, check its entry", file=sys.stderr)
 
+    def released(n: int) -> bool:
+        """Whether the PR is already in the changelog, e.g. from a release candidate."""
+        return re.search(rf"#{n}\b", changelog_text) is not None
+
     def make_entry(type_: EntryType, text: str, pr_numbers: list[int], first: int) -> Entry:
         authors = []
         for n in pr_numbers:
@@ -277,6 +281,14 @@ def collect_entries(
         # do not credit excluded PRs, e.g. for a typo fix, unless there is no other PR
         included = [n for n in pr_numbers if n not in prs or not prs[n].excluded]
         pr_numbers = included or pr_numbers
+        # A PR cherry-picked to a release branch leaves its fragment behind on `master`
+        done = [n for n in pr_numbers if released(n)]
+        if done and done == pr_numbers:
+            print(f"note: {rel} is already released, skipping it", file=sys.stderr)
+            continue
+        if done:
+            refs = ", ".join(f"#{n}" for n in done)
+            print(f"warning: {rel} is partly released ({refs}), edit its entry", file=sys.stderr)
         entries.append(make_entry(fragment.type, fragment.text, pr_numbers, first))
 
     for i, (_, _, subject) in enumerate(c.partition(" ") for c in commits):
@@ -287,8 +299,7 @@ def collect_entries(
             and BUG_LABEL in prs[n].labels
             and not prs[n].excluded
             and n not in prs_with_fragment
-            # already added, e.g. for a previous release candidate
-            and not re.search(rf"#{n}\b", changelog_text)
+            and not released(n)
         ):
             entries.append(make_entry("bugfix", prs[n].title, [n], i))
 

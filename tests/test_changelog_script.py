@@ -355,6 +355,56 @@ def test_fetch_merged_prs_before_tag(changelog, tmp_path, monkeypatch, patch_rel
     assert "merged:>=2025-02-09" in commands[0]
 
 
+def test_build_after_cherry_picks(changelog, tmp_path, monkeypatch, capsys):
+    """Fixes merged to `master`, and cherry-picked to a release branch."""
+    prs = {
+        n: changelog.PullRequest(n, f"PR {n}", labels, "alice")
+        for n, labels in {4: set(), 5: {"bug"}, 6: set(), 7: set(), 8: set()}.items()
+    }
+    monkeypatch.setattr(changelog, "fetch_merged_prs", lambda _: prs)
+
+    def build(*args):
+        monkeypatch.setattr(sys, "argv", ["changelog.py", "build", *args])
+        assert changelog.main() == 0
+        return capsys.readouterr()
+
+    git(tmp_path, "branch", "-M", "master")
+    git(tmp_path, "branch", "release/1.1.0")
+    write_fragment(tmp_path, "crash.md", "bugfix", "Fixed a crash")
+    commit(tmp_path, "Fix crash (#4)")
+    (tmp_path / "bug.txt").touch()
+    commit(tmp_path, "Fix bug (#5)")
+    write_fragment(tmp_path, "foo.md", "feature", "Added `foo`")
+    commit(tmp_path, "Add foo (#6)")
+
+    git(tmp_path, "switch", "-q", "release/1.1.0")
+    commit(tmp_path, "Bump version")
+    git(tmp_path, "cherry-pick", "master~2", "master~1", "master")
+    build("1.1.0", "--date", "2025-02-01")
+    commit(tmp_path, "Release 1.1.0")
+    git(tmp_path, "tag", "1.1.0")
+
+    git(tmp_path, "switch", "-q", "master")
+    write_fragment(tmp_path, "bar.md", "feature", "Added `bar`")
+    commit(tmp_path, "Add bar (#7)")
+    git(tmp_path, "merge", "--squash", "release/1.1.0")
+    commit(tmp_path, "Release 1.1.0 (#9)")
+    write_fragment(tmp_path, "foo.md", "feature", "Added `foo`, now faster")
+    commit(tmp_path, "Improve foo (#8)")
+    assert (tmp_path / "changelog.d" / "crash.md").exists()  # left behind by the merge
+
+    result = build("1.2.0rc1")
+    assert "crash.md is already released" in result.err
+    assert "foo.md is partly released (#6)" in result.err
+    text = (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
+    section = text[text.index("## 1.2.0") : text.index("## 1.1.0")]
+    assert [line for line in section.splitlines() if line.startswith("* ")] == [
+        "* Added `foo`, now faster (#6, #8, thanks to @alice)",
+        "* Added `bar` (#7, thanks to @alice)",
+    ]
+    assert list((tmp_path / "changelog.d").iterdir()) == []
+
+
 def test_notes(changelog, tmp_path, monkeypatch, capsys):
     def notes(version):
         monkeypatch.setattr(sys, "argv", ["changelog.py", "notes", version])

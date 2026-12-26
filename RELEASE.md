@@ -7,7 +7,7 @@ A release is prepared, tagged, and published from its own branch, which is then 
 ## 1. Prepare the release branch
 
 1. Check whether a newer Python version can be recommended: `uv run just check-python 3.X` (see [`AGENTS.md`](AGENTS.md#python-versions)). If so, do it in a separate PR first.
-2. Run `git fetch origin --tags`, then create the `release/X.Y.Z` branch from `origin/master`. For a patch release, create it from the tag of the release to fix, and `git cherry-pick` the fixes directly (going through a PR would credit the wrong one).
+2. Run `git fetch origin --tags`, then create the `release/X.Y.Z` branch from `origin/master`. For a patch release, create it from the tag of the release to fix, and cherry-pick the fixes (see [Fixes](#fixes)).
 3. Bump the version:
    - release candidate: `uv version --bump rc`
    - final release without a release candidate: `uv version --bump stable`
@@ -40,7 +40,15 @@ If the workflow fails:
 
 Once uploaded, a version cannot be replaced. If the package itself is broken, make another release candidate (or patch release).
 
-To fix something, open a PR **to the release branch**, with a changelog fragment as usual. Then bump the version and update the changelog again, and ship another release candidate.
+### Fixes
+
+Fixes go to `master` first, for release candidates and patch releases alike:
+
+1. Open a PR to `master`, with a changelog fragment as usual.
+2. Once it is merged, and if the maintainer wants it in the release, `git cherry-pick` its commit onto the release branch and push. Do not use a second PR, as the changelog would credit it instead of the original one.
+3. For a release candidate, bump the version and update the changelog again (see step 1), then ship another one.
+
+If a fix only makes sense on the release branch, open the PR there instead.
 
 ## 3. Ship the final release
 
@@ -51,6 +59,5 @@ To fix something, open a PR **to the release branch**, with a changelog fragment
 ## 4. Merge back
 
 1. Merge `master` into the release branch if there are conflicts. For a patch release, keep the version of `master`. If a fragment deleted by the release was edited on `master`, keep only what is not released yet.
-2. If PRs were cherry-picked from `master`, also merge `master` and delete their fragments from `changelog.d/`. Otherwise, the next release would list them again.
-3. The maintainer merges the PR (tags stay on the release branch, as PRs are squashed).
-4. Except for a patch release, open a PR to start the next version: `uv version --bump minor --bump alpha`. Add the link to the annotated release notes, if any.
+2. The maintainer merges the PR (tags stay on the release branch, as PRs are squashed).
+3. Except for a patch release, open a PR to start the next version: `uv version --bump minor --bump alpha`. Add the link to the annotated release notes, if any.
