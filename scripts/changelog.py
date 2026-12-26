@@ -27,7 +27,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -213,9 +213,11 @@ def pr_number(subject: str) -> int | None:
 
 def fetch_merged_prs(since_tag: str) -> dict[int, PullRequest]:
     """Fetch the PRs merged since `since_tag` with a single `gh` call."""
-    # PRs may be merged to `master` while the release is being prepared on its branch
-    fork_point = _git("merge-base", since_tag, "HEAD").strip()
-    since = _git("log", "-1", "--format=%cs", fork_point).strip()
+    # PRs may have been merged to `master` before the tag was created on its release branch. Use
+    # the author dates, which cherry-picks preserve, with a margin for time zones.
+    days = _git("log", "--format=%as", f"{since_tag}..HEAD").split()
+    days = days or [_git("log", "-1", "--format=%as", since_tag).strip()]
+    since = date.fromisoformat(min(days)) - timedelta(days=1)
     output = _run(
         "gh", "pr", "list", "--state", "merged", "--limit", "1000",
         "--search", f"merged:>={since}",
@@ -241,6 +243,10 @@ def collect_entries(
     commits = _git("log", "--reverse", "--format=%H %s", f"{tag}..HEAD").splitlines()
     order = {sha: i for i, (sha, _, _) in enumerate(c.partition(" ") for c in commits)}
     prs = fetch_merged_prs(tag)
+    for _, _, subject in (c.partition(" ") for c in commits):
+        n = pr_number(subject)
+        if n is not None and n not in prs:
+            print(f"warning: #{n} not found on GitHub, check its entry", file=sys.stderr)
 
     def make_entry(type_: EntryType, text: str, pr_numbers: list[int], first: int) -> Entry:
         authors = []

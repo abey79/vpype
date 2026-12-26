@@ -7,11 +7,11 @@ A release is prepared, tagged, and published from its own branch, which is then 
 ## 1. Prepare the release branch
 
 1. Check whether a newer Python version can be recommended: `uv run just check-python 3.X` (see [`AGENTS.md`](AGENTS.md#python-versions)). If so, do it in a separate PR first.
-2. Create the `release/X.Y.Z` branch from `master`. For a patch release, create it from the tag of the release to fix, and cherry-pick the fixes.
+2. Run `git fetch origin --tags`, then create the `release/X.Y.Z` branch from `origin/master`. For a patch release, create it from the tag of the release to fix, and `git cherry-pick` the fixes directly (going through a PR would credit the wrong one).
 3. Bump the version:
    - release candidate: `uv version --bump rc`
    - final release without a release candidate: `uv version --bump stable`
-   - patch release: `uv version --bump patch`
+   - patch release: `uv version --bump patch` (with a release candidate: `uv version --bump patch --bump rc`)
 4. Update `CHANGELOG.md` from the fragments in `changelog.d/` (requires the [GitHub CLI](https://cli.github.com)):
    - preview: `uv run just changelog X.Y.Z[rcW] --dry-run`
    - release candidate: `uv run just changelog X.Y.ZrcW` (creates or updates the `X.Y.Z` section)
@@ -27,19 +27,25 @@ A release is prepared, tagged, and published from its own branch, which is then 
 4. Check the published package: `uvx --refresh --from "vpype[all]==X.Y.ZrcW" vpype --version`
 5. Report the result on the PR.
 
-If the workflow fails before the PyPI upload, nothing is published: delete the tag, fix the branch, and tag again. After the upload, the version number is used up: make another release candidate (or patch release).
+If the workflow fails:
+
+- because CI had not finished: re-run the failed jobs once it passes
+- for another reason before the PyPI upload: nothing is published, so delete the tag, fix the branch, and ask for a new go-ahead to tag again
+- after the PyPI upload: re-run the failed jobs
+
+Once uploaded, a version cannot be replaced. If the package itself is broken, make another release candidate (or patch release).
 
 To fix something, open a PR **to the release branch**, with a changelog fragment as usual. Then bump the version and update the changelog again, and ship another release candidate.
 
 ## 3. Ship the final release
 
-1. Bump the version with `uv version --bump stable`, and set the date with `uv run just changelog X.Y.Z --date YYYY-MM-DD`. This must only set the date: if it adds entries, make another release candidate instead.
+1. After a release candidate, bump the version with `uv version --bump stable`, and set the date with `uv run just changelog X.Y.Z --date YYYY-MM-DD`. This must only set the date: if it adds entries, make another release candidate instead. Without a release candidate, this was already done in step 1.
 2. Ship it like a release candidate, with the tag `X.Y.Z`. The GitHub release is created as a draft.
 3. The maintainer reviews and publishes the GitHub release.
 
 ## 4. Merge back
 
-1. Merge `master` into the release branch if there are conflicts. For a patch release, keep the version of `master`.
+1. Merge `master` into the release branch if there are conflicts. For a patch release, keep the version of `master`. If a fragment deleted by the release was edited on `master`, keep only what is not released yet.
 2. If PRs were cherry-picked from `master`, also merge `master` and delete their fragments from `changelog.d/`. Otherwise, the next release would list them again.
 3. The maintainer merges the PR (tags stay on the release branch, as PRs are squashed).
 4. Except for a patch release, open a PR to start the next version: `uv version --bump minor --bump alpha`. Add the link to the annotated release notes, if any.

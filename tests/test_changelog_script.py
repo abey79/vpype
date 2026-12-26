@@ -318,15 +318,28 @@ def test_last_release_tag(changelog, tmp_path):
         changelog.last_release_tag("1.0.0")
 
 
-def test_fetch_merged_prs_since_fork_point(changelog, tmp_path, monkeypatch):
-    monkeypatch.setenv("GIT_COMMITTER_DATE", "2025-01-10T12:00:00Z")
-    commit(tmp_path, "Fork point")
+@pytest.mark.parametrize("patch_release", [False, True])
+def test_fetch_merged_prs_before_tag(changelog, tmp_path, monkeypatch, patch_release):
+    """PRs merged to `master` before the previous release was tagged on its branch."""
+
+    def set_date(day):
+        monkeypatch.setenv("GIT_AUTHOR_DATE", f"{day}T12:00:00Z")
+        monkeypatch.setenv("GIT_COMMITTER_DATE", f"{day}T12:00:00Z")
+
     git(tmp_path, "branch", "-M", "master")
     git(tmp_path, "switch", "-qc", "release/1.1.0")
-    monkeypatch.setenv("GIT_COMMITTER_DATE", "2025-02-20T12:00:00Z")
+    set_date("2025-02-20")
     commit(tmp_path, "Release 1.1.0")
     git(tmp_path, "tag", "1.1.0")
     git(tmp_path, "switch", "-q", "master")
+    set_date("2025-02-10")
+    (tmp_path / "fix.txt").touch()
+    commit(tmp_path, "Fix crash (#4)")
+    if patch_release:
+        monkeypatch.delenv("GIT_AUTHOR_DATE")
+        monkeypatch.setenv("GIT_COMMITTER_DATE", "2025-02-25T12:00:00Z")
+        git(tmp_path, "switch", "-qc", "release/1.1.1", "1.1.0")
+        git(tmp_path, "cherry-pick", "master")
 
     commands = []
     run = changelog._run
@@ -339,7 +352,7 @@ def test_fetch_merged_prs_since_fork_point(changelog, tmp_path, monkeypatch):
 
     monkeypatch.setattr(changelog, "_run", fake_run)
     changelog.fetch_merged_prs("1.1.0")
-    assert "merged:>=2025-01-10" in commands[0]
+    assert "merged:>=2025-02-09" in commands[0]
 
 
 def test_notes(changelog, tmp_path, monkeypatch, capsys):
