@@ -187,6 +187,10 @@ CLI reference
 .. click:: vpype_cli:rotate
    :prog: rotate
 
+.. _cmd_roundcorners:
+.. click:: vpype_cli:roundcorners
+   :prog: roundcorners
+
 .. _cmd_scale:
 .. click:: vpype_cli:scale_relative
    :prog: scale

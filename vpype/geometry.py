@@ -1,10 +1,24 @@
 from __future__ import annotations
 
 import math
+from typing import Literal
 
 import numpy as np
 
-__all__ = ["line_length", "is_closed", "interpolate", "crop_half_plane", "crop", "reloop"]
+__all__ = [
+    "line_length",
+    "is_closed",
+    "interpolate",
+    "crop_half_plane",
+    "crop",
+    "reloop",
+    "round_corners",
+]
+
+# Rounding a very sharp corner removes a long tip. The radius is reduced such that the path
+# moves by at most about this many times the requested radius, which is enough for the full
+# radius with inside angles down to 30°.
+_MAX_TIP_REMOVAL = 3
 
 
 def line_length(line: np.ndarray) -> float:
@@ -188,3 +202,168 @@ def reloop(line: np.ndarray, loc: int | None = None) -> np.ndarray:
     line[0] = end_point
     line[-1] = end_point
     return np.hstack([line[loc:], line[1 : min(loc + 1, len(line))]])
+
+
+def _turn_angles(points: np.ndarray, closed: bool) -> np.ndarray:
+    """Compute the signed change of direction at each point, in radians.
+
+    It is 0 at both ends of open paths. The last point of closed paths must not repeat the
+    first one.
+    """
+    if closed:
+        directions = np.roll(points, -1) - points
+        return np.angle(directions / np.roll(directions, 1))
+    directions = np.diff(points)
+    return np.hstack([0, np.angle(directions[1:] / directions[:-1]), 0])
+
+
+def _remove_duplicates(points: np.ndarray, closed: bool) -> np.ndarray:
+    """Remove points identical to the previous one, whose direction is undefined."""
+    keep = points != np.roll(points, 1)
+    if not closed:
+        keep[0] = True
+    return points[keep]
+
+
+def _remove_small_steps(
+    points: np.ndarray, closed: bool, min_turn: float, tolerance: float
+) -> np.ndarray:
+    """Remove segments shorter than `tolerance` between two corners.
+
+    They would prevent both corners from being rounded, and are typically found where lines
+    have been merged.
+    """
+    while len(points) > 3:
+        corners = np.abs(_turn_angles(points, closed)) > min_turn
+        short = np.abs(np.roll(points, -1) - points) < tolerance
+        short &= corners & np.roll(corners, -1)
+        if not closed:
+            short[-1] = False
+        # consecutive short segments are removed one at a time, as they may add up
+        idx = np.flatnonzero(short & ~np.roll(short, 1))
+        if len(idx) == 0:
+            break
+        # remove the segment's end point, unless it is the end of the path
+        drop = (idx + 1) % len(points)
+        if not closed:
+            drop[drop == len(points) - 1] -= 1
+        # removing the tip of a small spike leaves two identical points
+        points = _remove_duplicates(np.delete(points, drop), closed)
+    return points
+
+
+def round_corners(
+    line: np.ndarray, radius: float, *, angle: float, quantization: float, tolerance: float
+) -> np.ndarray:
+    """Replace the corners of a path by arcs.
+
+    The radius is reduced when a corner is too close to another corner or to the end of the
+    path, and for corners with an inside angle of less than 30°. Next to curves, the arc is
+    approximate and blends with the curve.
+
+    The seam of closed paths may be moved, and segments shorter than `tolerance` between two
+    corners are removed.
+
+    Args:
+        line: the line to process
+        radius: desired radius
+        angle: minimum change of direction for a point to be considered a corner, in degrees
+            (0 is straight ahead, 180 is a U-turn)
+        quantization: maximum length of the segments approximating the arcs
+        tolerance: corners are left untouched if rounding them would move the path by less
+            than this distance, or if their radius would be smaller than this distance; also
+            the maximum gap between both ends of a path for it to be considered closed
+
+    Returns:
+        the line with rounded corners
+    """
+    if len(line) < 3:
+        return line
+
+    closed = len(line) > 3 and is_closed(line, tolerance)
+    points = _remove_duplicates(line[:-1] if closed else line, closed)
+    if len(points) < 3:
+        return line
+
+    min_turn = math.radians(angle)
+    points = _remove_small_steps(points, closed, min_turn, tolerance)
+    if len(points) < 3:
+        return line
+
+    turns = np.abs(_turn_angles(points, closed))
+    corners = np.flatnonzero(turns > min_turn)
+    if len(corners) == 0:
+        return line
+    turns = turns[corners]
+    if closed:
+        # start from a corner, so that all the others are away from the seam
+        points = np.roll(points, -corners[0])
+        points = np.append(points, points[0])
+        corners -= corners[0]
+
+    # Positions are expressed as distances along the path. Each corner may use half of the
+    # path up to the next corner, or all of it up to the end of the path.
+    distances = np.hstack([0, np.cumsum(np.abs(np.diff(points)))])
+    length = distances[-1]
+    pos = distances[corners]
+    if closed:
+        gaps = np.diff(np.hstack([pos, length])) / 2
+        available = np.minimum(gaps, np.roll(gaps, 1))
+    else:
+        gaps = np.hstack([pos[0], np.diff(pos) / 2, length - pos[-1]])
+        available = np.minimum(gaps[1:], gaps[:-1])
+
+    # An arc of radius r removes `r * tan(turn / 2)` on each side of the corner, and moves the
+    # path by `cut * tan(turn / 4)`.
+    cuts = np.minimum(radius * np.tan(turns / 2), available)
+    cuts = np.minimum(cuts, _MAX_TIP_REMOVAL * radius / np.tan(turns / 4))
+    radii = cuts / np.tan(turns / 2)
+    rounded = (cuts * np.tan(turns / 4) >= tolerance) & (radii >= tolerance)
+    rounded &= turns < math.pi - 1e-6  # U-turns cannot be rounded, even with no tolerance
+    if not np.any(rounded):
+        return line
+
+    def _point(d: float) -> complex:
+        return complex(np.interp(d, distances, points))
+
+    def _direction(d: float, side: Literal["left", "right"]) -> complex:
+        i = int(np.clip(np.searchsorted(distances, d, side) - 1, 0, len(points) - 2))
+        delta = points[i + 1] - points[i]
+        return complex(delta / abs(delta))
+
+    def _section(start: float, stop: float) -> np.ndarray:
+        i, j = np.searchsorted(distances, start, "right"), np.searchsorted(distances, stop)
+        return np.hstack([_point(start), points[i:j], _point(stop)])
+
+    arcs = [
+        (p - cut, p + cut, 4 / 3 * math.tan(turn / 4) * r)
+        for p, cut, turn, r in zip(
+            pos[rounded], cuts[rounded], turns[rounded], radii[rounded], strict=True
+        )
+    ]
+    current = 0.0
+    if arcs[0][0] < 0:  # corner on the seam of a closed path
+        start, current, handle = arcs.pop(0)
+        arcs.append((length + start, current, handle))
+
+    sections = []
+    for start, stop, handle in arcs:
+        # cubic Bézier curve which approximates an arc if both sides are straight
+        p0, p3 = _point(start), _point(stop)
+        p1 = p0 + handle * _direction(start, "left")
+        p2 = p3 - handle * _direction(stop, "right")
+        max_speed = 3 * max(abs(p1 - p0), abs(p2 - p1), abs(p3 - p2))
+        n = max(2, math.ceil(max_speed / quantization))
+        t = np.linspace(0, 1, n + 1)
+        sections.append(_section(current, start))
+        sections.append(
+            (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t**2 * p2 + t**3 * p3
+        )
+        current = stop
+    if arcs[-1][1] > arcs[-1][0]:  # the last arc does not cross the seam
+        sections.append(_section(current, length))
+
+    result = np.hstack(sections)
+    result = result[np.hstack([True, np.abs(np.diff(result)) > 1e-9])]
+    result[-1] = result[0] if closed else line[-1]
+    return result

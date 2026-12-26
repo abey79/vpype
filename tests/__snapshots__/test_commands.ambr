@@ -1187,6 +1187,48 @@
   
   '''
 # ---
+# name: test_command_help_string[roundcorners]
+  '''
+  Usage: cli roundcorners [OPTIONS] RADIUS
+  
+    Round the corners of paths with a given RADIUS.
+  
+    The radius is reduced where there is not enough space, for example when
+    corners are close to each other, and for corners sharper than 30° so as to not
+    remove too much of their tip. U-turns are left untouched.
+  
+    Curves are made of many small segments. The `--angle` option controls which
+    points are considered corners rather than being part of a curve.
+  
+    Only corners within a path are rounded. Use `linemerge` first if the lines are
+    not joined.
+  
+    Examples:
+  
+        Round corners with a 1mm radius:
+  
+            vpype [...] linemerge roundcorners 1mm [...]
+  
+        Only round right angles and sharper corners:
+  
+            vpype [...] roundcorners --angle 80 1mm [...]
+  
+  Options:
+    -a, --angle ANGLE          Only round corners where the path turns by more
+                               than this angle, where 0 is straight ahead and 180
+                               is a U-turn (default: 30).
+    -q, --quantization LENGTH  Maximum length of segments approximating the arcs
+                               (default: 0.1mm).
+    -t, --tolerance LENGTH     Leave corners untouched if rounding them would make
+                               a smaller difference than this. Also the length
+                               under which steps between two corners are removed,
+                               and the maximum gap between both ends of a path for
+                               it to be considered closed (default: 0.05mm).
+    -l, --layer LID            Target layer(s) or 'all'.
+    --help                     Show this message and exit.
+  
+  '''
+# ---
 # name: test_command_help_string[scale]
   '''
   Usage: cli scale [OPTIONS] SCALE...
