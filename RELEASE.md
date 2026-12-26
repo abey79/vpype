@@ -18,11 +18,15 @@ A release is prepared, tagged, and published from its own branch, which is then 
    - final release: `uv run just changelog X.Y.Z --date YYYY-MM-DD`
    - check the result and fix obvious mistakes; later runs keep manual edits, as long as the PR numbers remain
 5. Commit, push, and open a draft PR to `master` titled `Release X.Y.Z`, with the `exclude from changelog` label.
-6. The maintainer **always** reviews the new `CHANGELOG.md` section, and edits it or asks for changes: it becomes the release notes, in the docs and on GitHub. An agent must ask for this review explicitly, with a link to the section and a list of the entries that look unclear, incomplete, or wrong. This applies again whenever entries are added or changed, e.g. for another release candidate.
+6. List what the maintainer must check in the PR description, as a task list. Update it for each new release candidate. It contains:
+   - always, the changelog: link to the new section of `CHANGELOG.md`, and name the entries that look unclear, incomplete, or wrong
+   - anything else that needs a decision or a manual test (e.g. viewer changes, which CI barely covers)
+
+   The maintainer ticks the items once checked, after editing the branch or asking for changes as needed.
 
 ## 2. Ship a release candidate
 
-1. Wait for the maintainer to approve the release notes and give the go-ahead, and for CI to pass on the last commit of the branch.
+1. Wait for the maintainer to tick the whole list and give the go-ahead, and for CI to pass on the last commit of the branch.
 2. Tag that commit with the exact version, and push the tag: `git tag X.Y.ZrcW && git push origin X.Y.ZrcW`
 3. Watch the [release workflow](.github/workflows/release.yml). It checks the tag, the changelog, and CI, then waits for the maintainer's approval before publishing to PyPI and creating a GitHub pre-release. An agent must never give this approval, even if its credentials allow it: share the link to the run and wait.
 4. Check the published package: `uvx --refresh --from "vpype[all]==X.Y.ZrcW" vpype --version`
