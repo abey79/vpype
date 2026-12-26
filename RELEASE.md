@@ -23,7 +23,7 @@ A release is prepared, tagged, and published from its own branch, which is then 
 
 1. Wait for the maintainer's go-ahead, and for CI to pass on the last commit of the branch.
 2. Tag that commit with the exact version, and push the tag: `git tag X.Y.ZrcW && git push origin X.Y.ZrcW`
-3. Watch the [release workflow](.github/workflows/release.yml). It checks the tag, the changelog, and CI, then publishes to PyPI and creates a GitHub pre-release.
+3. Watch the [release workflow](.github/workflows/release.yml). It checks the tag, the changelog, and CI, then waits for the maintainer's approval before publishing to PyPI and creating a GitHub pre-release. An agent must never give this approval, even if its credentials allow it: share the link to the run and wait.
 4. Check the published package: `uvx --refresh --from "vpype[all]==X.Y.ZrcW" vpype --version`
 5. Report the result on the PR.
 
