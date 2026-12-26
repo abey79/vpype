@@ -447,6 +447,29 @@ def test_read_color_only_when_specified(tmp_path, attribs, expected):
     assert lc.metadata.get(vp.METADATA_FIELD_COLOR) == expected
 
 
+def test_read_keep_points(tmp_path):
+    path = _write_svg_file(
+        tmp_path,
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
+        '<path d="M26.5,28.5H26.5V28.5" fill="none" stroke="black" stroke-width="1"/>'
+        "</svg>",
+    )
+
+    lc_default, _, _ = vp.read_svg(path, quantization=0.1, crop=False)
+    assert len(lc_default) == 0
+
+    lc_keep, _, _ = vp.read_svg(path, quantization=0.1, crop=False, keep_points=True)
+    assert len(lc_keep) == 1
+    assert np.allclose(lc_keep[0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+    doc_default = vp.read_multilayer_svg(path, quantization=0.1, crop=False)
+    assert doc_default.is_empty()
+
+    doc_keep = vp.read_multilayer_svg(path, quantization=0.1, crop=False, keep_points=True)
+    assert len(doc_keep.layers[1]) == 1
+    assert np.allclose(doc_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+
 def test_read_layer_assumes_single_layer(caplog):
     test_file = TEST_FILE_DIRECTORY / "misc" / "multilayer.svg"
     doc = vpype_cli.execute(f"read --layer 2 '{test_file}'", global_opt="-vv")

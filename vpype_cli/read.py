@@ -76,6 +76,12 @@ __all__ = ("read",)
     default=False,
     help="Use landscape orientation for display size.",
 )
+@click.option(
+    "--keep-points",
+    is_flag=True,
+    default=False,
+    help="Keep zero-length paths (points) instead of discarding them.",
+)
 @global_processor
 def read(
     document: vp.Document,
@@ -90,6 +96,7 @@ def read(
     no_crop: bool,
     display_size: tuple[float, float] | None,
     display_landscape: bool,
+    keep_points: bool,
 ) -> vp.Document:
     """Extract geometries from an SVG file.
 
@@ -217,6 +224,7 @@ of appearance.
             parallel=parallel,
             default_width=default_width,
             default_height=default_height,
+            keep_points=keep_points,
         )
 
         document.add(lc, single_to_layer_id(layer, document), with_metadata=True)
@@ -235,6 +243,7 @@ of appearance.
                 parallel=parallel,
                 default_width=default_width,
                 default_height=default_height,
+                keep_points=keep_points,
             )
         else:
             doc = vp.read_svg_by_attributes(
@@ -246,6 +255,7 @@ of appearance.
                 parallel=parallel,
                 default_width=default_width,
                 default_height=default_height,
+                keep_points=keep_points,
             )
         document.extend(doc)
 
