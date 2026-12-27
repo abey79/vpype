@@ -889,19 +889,15 @@ def test_invalid_numeric_values_report_clean_error(runner, cmd, message):
 
 
 @pytest.mark.parametrize(
-    ["line", "max_length", "expected"],
-    [
-        ([0, 10], 5, [0, 5, 10]),
-        ([0, 10], 4, [0, 10 / 3, 20 / 3, 10]),
-        # corners are kept, whether or not the sides are multiples of the maximum length
-        ([0, 3, 3 + 3j, 3j, 0], 2, [0, 1.5, 3, 3 + 1.5j, 3 + 3j, 1.5 + 3j, 3j, 1.5j, 0]),
-        ([0, 3, 3 + 3j, 3j, 0], 100, [0, 3, 3 + 3j, 3j, 0]),
-        # zero-length paths are kept
-        ([5 + 5j, 5 + 5j], 1, [5 + 5j, 5 + 5j]),
-    ],
+    "cmd", ["interpolate --max-length 2", "squiggles --amplitude 0 --quantization 2"]
 )
-def test_interpolate(line, max_length, expected):
-    doc = vp.Document(vp.LineCollection([line]))
-    result = execute(f"interpolate --max-length {max_length}", doc)
-    assert len(result.layers[1]) == 1
-    np.testing.assert_allclose(result.layers[1][0], expected)
+def test_interpolation_keeps_corners_and_dots(cmd):
+    square = [0, 3, 3 + 3j, 3j, 0]
+    dot = [5 + 5j, 5 + 5j]
+    doc = execute(cmd, vp.Document(vp.LineCollection([square, dot])))
+
+    assert len(doc.layers[1]) == 2
+    np.testing.assert_allclose(
+        doc.layers[1][0], [0, 1.5, 3, 3 + 1.5j, 3 + 3j, 1.5 + 3j, 3j, 1.5j, 0]
+    )
+    np.testing.assert_allclose(doc.layers[1][1], dot)

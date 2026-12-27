@@ -392,14 +392,7 @@ def interpolate(lines: vp.LineCollection, max_length: float) -> vp.LineCollectio
     if max_length <= 0:
         raise click.BadParameter("maximum length must be greater than zero")
 
-    # Note: `vp.interpolate()` is not suitable because it doesn't preserve existing points.
-    new_lines = lines.clone()
-    for line in lines:
-        counts = np.maximum(1, np.ceil(np.abs(np.diff(line)) / max_length)).astype(int)
-        indices = np.hstack([0, np.cumsum(counts)])
-        new_lines.append(np.interp(np.arange(indices[-1] + 1), indices, line))
-
-    return new_lines
+    return lines.clone(vp.interpolate(line, max_length) for line in lines)
 
 
 @cli.command(group="Operations")

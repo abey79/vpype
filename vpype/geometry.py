@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import math
-
 import numpy as np
 
 __all__ = ["line_length", "is_closed", "interpolate", "crop_half_plane", "crop", "reloop"]
@@ -26,21 +24,22 @@ def is_closed(line: np.ndarray, tolerance: float) -> bool:
 
 
 def interpolate(line: np.ndarray, step: float) -> np.ndarray:
-    """Compute a linearly interpolated version of `line` with segments of `step` length or
-    less.
+    """Divide the segments of `line` so that none is longer than `step`.
+
+    Each segment longer than `step` is divided into equal parts. The existing points are kept,
+    so the shape of the line does not change.
 
     Args:
         line: 1D array of complex
-        step: maximum length of interpolated segment
+        step: maximum length of the resulting segments
 
     Returns:
         interpolated 1D array of complex
     """
 
-    curv_absc = np.cumsum(np.hstack([0, np.abs(np.diff(line))]))
-    return np.interp(
-        np.linspace(0, curv_absc[-1], 1 + math.ceil(curv_absc[-1] / step)), curv_absc, line
-    )
+    counts = np.maximum(1, np.ceil(np.abs(np.diff(line)) / step)).astype(int)
+    indices = np.hstack([0, np.cumsum(counts)])
+    return np.interp(np.arange(indices[-1] + 1), indices, line)
 
 
 def _interpolate_crop(start: complex, stop: complex, loc: float, axis: int) -> complex:
