@@ -777,12 +777,11 @@ def write_svg(
         bounds = (0, 0, 1, 1)
 
     tight_size = (bounds[2] - bounds[0], bounds[3] - bounds[1])
-    if page_size:
-        # (0, 0) stands for a tight fit (e.g. `write --page-size tight`), not an actual size
-        tight = page_size == (0.0, 0.0)
-        size = tight_size if tight else page_size
-    elif document.page_size:
-        size = document.page_size
+    if not page_size:
+        page_size = document.page_size
+    # (0, 0) stands for a tight fit (e.g. `write --page-size tight`), not an actual size
+    if page_size and page_size != (0.0, 0.0):
+        size = page_size
         tight = False
     else:
         size = tight_size
