@@ -811,6 +811,28 @@ def test_splitdist(lines, expected_layer_count):
     assert len(doc.layers) == expected_layer_count
 
 
+@pytest.mark.parametrize(
+    ("line_lengths", "expected_layers"),
+    [
+        ([4, 4, 4], [[4, 4], [4]]),
+        ([4, 6, 1], [[4, 6], [1]]),
+        ([4, 20, 4, 4], [[4], [20], [4, 4]]),  # lines longer than the distance are kept whole
+    ],
+)
+def test_splitdist_max_length(line_lengths, expected_layers):
+    lines = " ".join(f"line 0 0 {length} 0" for length in line_lengths)
+    doc = vpype_cli.execute(f"{lines} splitdist 10")
+
+    layers = [[vp.line_length(line) for line in layer] for layer in doc.layers.values()]
+    assert layers == expected_layers
+
+
+def test_splitdist_rounding():
+    doc = vpype_cli.execute("begin grid 20 1 line 0 0 1mm 0 end splitdist 1cm")
+
+    assert [len(layer) for layer in doc.layers.values()] == [10, 10]
+
+
 def test_splitdist_ignore_layer():
     doc = vpype_cli.execute("line 0 0 0 2cm line -l 2 0 2cm 2cm 2cm splitdist -l 1 1cm")
 

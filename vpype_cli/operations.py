@@ -841,14 +841,15 @@ def splitdist(
 
         cumulative_length = 0
         split_lines = lines.clone()
+        line_lengths = [vp.line_length(line) for line in lines]
         num_lines = len(lines)
+        max_length = dist + 1e-6  # lines adding up to exactly `dist` may exceed it by rounding
 
         for i, line in enumerate(lines):
-            current_line_length = np.sum(np.abs(np.diff(line)))
             split_lines.append(line)
-            cumulative_length += current_line_length
+            cumulative_length += line_lengths[i]
 
-            if cumulative_length >= dist or i == num_lines - 1:
+            if i == num_lines - 1 or cumulative_length + line_lengths[i + 1] > max_length:
                 if new_doc.layers[layer_id].is_empty():
                     new_doc.add(split_lines, layer_id, with_metadata=True)
                 else:
