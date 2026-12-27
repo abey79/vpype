@@ -315,6 +315,8 @@ def _flattened_paths_to_line_collection(
         parallel: enable multiprocessing
         metadata: if provided, metadata to include in the returned
             :class:`vpype.LineCollection` instance
+        keep_points: if ``True``, preserve zero-length paths (e.g. ``M x y L x y`` or
+            ``M x y Z``) as single-point segments ``[p, p]`` instead of discarding them
 
     Returns:
         new :class:`LineCollection` instance containing the converted geometries and the
@@ -441,6 +443,8 @@ def read_svg(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
+        keep_points: if ``True``, preserve zero-length paths as single-point segments
+            ``[p, p]`` instead of discarding them
 
     Returns:
         tuple containing a :class:`LineCollection` with the imported geometries as well as the
@@ -526,6 +530,8 @@ def read_multilayer_svg(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
+        keep_points: if ``True``, preserve zero-length paths as single-point segments
+            ``[p, p]`` instead of discarding them
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
@@ -674,6 +680,8 @@ def read_svg_by_attributes(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
+        keep_points: if ``True``, preserve zero-length paths as single-point segments
+            ``[p, p]`` instead of discarding them
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
