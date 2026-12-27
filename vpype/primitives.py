@@ -55,8 +55,8 @@ def rect(
         tl *= scale
     if (br + bl) > width:
         scale = width / (br + bl)
-        tr *= scale
-        tl *= scale
+        br *= scale
+        bl *= scale
     if (tl + bl) > height:
         scale = height / (tl + bl)
         tl *= scale
