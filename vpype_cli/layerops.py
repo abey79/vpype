@@ -77,7 +77,9 @@ content is not duplicated:
     if len(lc) > 0:
         document.add(lc, dest_lid)
 
-    if len(src_lids) == 1 and prob is None and not no_prop:
+    # the destination layer isn't created if there is nothing to copy
+    copy_metadata = len(src_lids) == 1 and prob is None and not no_prop
+    if copy_metadata and document.exists(dest_lid):
         document.layers[dest_lid].metadata.update(document.layers[src_lids[0]].metadata)
 
     return document
