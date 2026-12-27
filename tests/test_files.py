@@ -685,6 +685,24 @@ def test_read_svg_by_attributes_default_page_size(
     assert doc.page_size == pytest.approx(target)
 
 
+@pytest.mark.parametrize(
+    "target",
+    ['<line id="t" x1="0" y1="0" x2="5" y2="5"/>', '<g id="t"><path d="M0,0 L5,5"/></g>'],
+)
+def test_read_top_level_use(target):
+    svg = f"""<?xml version="1.0"?><svg width="500" height="300"
+       xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+       <defs>{target}</defs>
+       <use xlink:href="#t" x="10"/>
+       <g id="layer2"><use xlink:href="#t" x="20"/></g>
+    </svg>"""
+
+    doc = vp.read_multilayer_svg(io.StringIO(svg), 0.4)
+    assert doc.ids() == {1, 2}
+    assert [line.tolist() for line in doc.layers[1]] == [[10, 15 + 5j]]
+    assert [line.tolist() for line in doc.layers[2]] == [[20, 25 + 5j]]
+
+
 def test_read_layer_id_extraction():
     from vpype.io import _extract_digit_group
 
