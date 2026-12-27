@@ -25,6 +25,7 @@ __all__ = (
     "crop",
     "circlecrop",
     "filter_command",
+    "interpolate",
     "layout",
     "linemerge",
     "lineshuffle",
@@ -370,6 +371,28 @@ def linesimplify(lines: vp.LineCollection, tolerance):
     )
 
     return new_lines
+
+
+@cli.command(group="Operations")
+@click.option(
+    "-m",
+    "--max-length",
+    type=LengthType(),
+    default="1mm",
+    show_default=True,
+    help="Maximum length of the resulting segments.",
+)
+@layer_processor
+def interpolate(lines: vp.LineCollection, max_length: float) -> vp.LineCollection:
+    """Split paths into segments of at most a given length.
+
+    Each segment longer than `--max-length` is divided into equal parts. The existing points
+    are kept, so the shape of the paths does not change.
+    """
+    if max_length <= 0:
+        raise click.BadParameter("maximum length must be greater than zero")
+
+    return lines.clone(vp.interpolate(line, max_length) for line in lines)
 
 
 @cli.command(group="Operations")

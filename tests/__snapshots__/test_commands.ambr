@@ -341,6 +341,23 @@
   
   '''
 # ---
+# name: test_command_help_string[interpolate]
+  '''
+  Usage: cli interpolate [OPTIONS]
+  
+    Split paths into segments of at most a given length.
+  
+    Each segment longer than `--max-length` is divided into equal parts. The
+    existing points are kept, so the shape of the paths does not change.
+  
+  Options:
+    -m, --max-length LENGTH  Maximum length of the resulting segments.  [default:
+                             1mm]
+    -l, --layer LID          Target layer(s) or 'all'.
+    --help                   Show this message and exit.
+  
+  '''
+# ---
 # name: test_command_help_string[layout]
   '''
   Usage: cli layout [OPTIONS] SIZE

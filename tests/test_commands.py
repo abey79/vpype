@@ -60,6 +60,7 @@ MINIMAL_COMMANDS = [
     Command("random linesort"),  # make sure there is something sort
     Command("linemerge"),
     Command("linesimplify"),
+    Command("interpolate"),
     Command("multipass"),
     Command("reloop"),
     Command("lmove 1 new", preserves_metadata=False),
@@ -877,6 +878,7 @@ def test_stat_units(runner, cmd, expected):
         ("random -n 3 squiggles -q 0", "period and quantization must be greater than zero"),
         ("random -n 3 linesimplify -t -1", "tolerance must not be negative"),
         ("random -n -1", "count must not be negative"),
+        ("random -n 3 interpolate -m 0", "maximum length must be greater than zero"),
     ],
 )
 def test_invalid_numeric_values_report_clean_error(runner, cmd, message):
@@ -884,3 +886,18 @@ def test_invalid_numeric_values_report_clean_error(runner, cmd, message):
     assert result.exit_code != 0
     assert message in result.output
     assert not isinstance(result.exception, (ZeroDivisionError, ValueError))
+
+
+@pytest.mark.parametrize(
+    "cmd", ["interpolate --max-length 2", "squiggles --amplitude 0 --quantization 2"]
+)
+def test_interpolation_keeps_corners_and_dots(cmd):
+    square = [0, 3, 3 + 3j, 3j, 0]
+    dot = [5 + 5j, 5 + 5j]
+    doc = execute(cmd, vp.Document(vp.LineCollection([square, dot])))
+
+    assert len(doc.layers[1]) == 2
+    np.testing.assert_allclose(
+        doc.layers[1][0], [0, 1.5, 3, 3 + 1.5j, 3 + 3j, 1.5 + 3j, 3j, 1.5j, 0]
+    )
+    np.testing.assert_allclose(doc.layers[1][1], dot)
