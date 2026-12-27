@@ -292,6 +292,27 @@ def test_lmove_metadata():
     assert "test" not in doc.layers[3].metadata.items()
 
 
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [("", "source"), ("--no-prop", "dest"), ("--prob 1", "dest")],
+)
+def test_lmove_metadata_empty_layer(options, expected):
+    doc = execute(
+        "line 0 0 10 10 crop 20 20 10 10 line -l2 0 0 5 5 "
+        f"propset -l1 test source propset -l2 test dest lmove {options} 1 2"
+    )
+
+    assert doc.layers.keys() == {2}
+    assert len(doc.layers[2]) == 1
+    assert doc.layers[2].property("test") == expected
+
+
+def test_lmove_empty_layer_new_dest():
+    doc = execute("line 0 0 10 10 crop 20 20 10 10 lmove 1 2")
+
+    assert doc.layers.keys() == set()
+
+
 def test_lswap_metadata():
     doc = execute(
         "random -l1 -n10 random -l2 -n20 "

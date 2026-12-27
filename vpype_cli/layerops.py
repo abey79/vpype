@@ -157,7 +157,8 @@ def lmove(document, sources, dest, prob: float | None, no_prop: bool):
             if move_metadata:
                 dest_lc.metadata.update(source_metadata)
 
-    if len(dest_lc) > 0:
+    # an existing destination layer must receive the metadata even if no path is moved
+    if len(dest_lc) > 0 or document.exists(dest_lid):
         document.add(dest_lc, dest_lid, with_metadata=True)
     return document
 
