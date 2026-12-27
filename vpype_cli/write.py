@@ -49,7 +49,8 @@ boundaries. The `--center` option translates the geometries to the center of the
 
 Layers are labelled with their numbers by default. If an alternative naming is required, a
 template pattern can be provided using the `--layer-label` option. The provided pattern must
-contain a C-style format specifier such as `%d` which will be replaced by the layer number.
+contain a C-style format specifier such as `%%d` which will be replaced by the layer number
+(the percent character is doubled because a single one marks the start of an expression).
 
 By default, paths are colored according to the corresponding layer property (as set by the
 `color` or `read` commands). If the color property is not set, a default, per-layer color
@@ -109,7 +110,7 @@ Examples:
 
     Use custom layer labels:
 
-        vpype [...] write --page-size a4 --layer-label "Pen %d" output.svg
+        vpype [...] write --page-size a4 --layer-label "Pen %%d" output.svg
 
     Write a previsualization SVG:
 

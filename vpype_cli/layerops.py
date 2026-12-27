@@ -77,7 +77,9 @@ content is not duplicated:
     if len(lc) > 0:
         document.add(lc, dest_lid)
 
-    if len(src_lids) == 1 and prob is None and not no_prop:
+    # the destination layer isn't created if there is nothing to copy
+    copy_metadata = len(src_lids) == 1 and prob is None and not no_prop
+    if copy_metadata and document.exists(dest_lid):
         document.layers[dest_lid].metadata.update(document.layers[src_lids[0]].metadata)
 
     return document
@@ -157,7 +159,8 @@ def lmove(document, sources, dest, prob: float | None, no_prop: bool):
             if move_metadata:
                 dest_lc.metadata.update(source_metadata)
 
-    if len(dest_lc) > 0:
+    # an existing destination layer must receive the metadata even if no path is moved
+    if len(dest_lc) > 0 or document.exists(dest_lid):
         document.add(dest_lc, dest_lid, with_metadata=True)
     return document
 

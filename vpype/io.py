@@ -6,6 +6,7 @@ import collections
 import copy
 import dataclasses
 import datetime
+import itertools
 import math
 import pathlib
 import re
@@ -223,7 +224,10 @@ def _extract_paths(
     if recursive:
         everything = group.select()
     else:
-        everything = group
+        # The content of `<use>` elements is nested, yet they are not groups (and thus layers).
+        everything = itertools.chain.from_iterable(
+            elem.select() if isinstance(elem, svgelements.Use) else (elem,) for elem in group
+        )
     paths = []
     metadata: dict[str, Any] | None = None
     for elem in everything:

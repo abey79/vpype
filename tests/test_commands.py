@@ -495,6 +495,26 @@ def test_linesort_result(runner, opt, expected):
     assert data.pen_up_length == pytest.approx(expected)
 
 
+def test_linesort_two_opt_no_flip():
+    doc = execute(
+        "line 20 0 30 0 line 10 0 20 0 line 30 0 40 0 line 0 0 10 0 "
+        "linesort --no-flip --two-opt"
+    )
+    assert [line.tolist() for line in doc.layers[1]] == [[0, 10], [10, 20], [20, 30], [30, 40]]
+
+
+def test_linesort_two_opt_no_flip_preserves_direction():
+    doc = execute("random -n 50", global_opt="-s 0")
+    greedy = execute("linesort --no-flip", doc)
+    two_opt = execute("linesort --no-flip --two-opt", doc)
+
+    def _lines(document):
+        return sorted(str(line.tolist()) for line in document.layers[1])
+
+    assert _lines(two_opt) == _lines(doc)
+    assert two_opt.pen_up_length() < greedy.pen_up_length()
+
+
 def test_linesort_reject_bad_opt(runner):
     res = runner.invoke(
         cli,

@@ -234,6 +234,21 @@ def linesort(lines: vp.LineCollection, no_flip: bool, two_opt: bool, passes: int
         indexes0 = np.arange(0, length - 1)
         indexes1 = indexes0 + 1
 
+        # Reversing a range of lines also flips them, unless `--no-flip` is used. In that case,
+        # the pen-up distances within the range change too, and each line is still entered by
+        # its start (column 0) and left by its end (column -1).
+        flip_axes = (0,) if no_flip else (0, 1)
+        enter, leave = (0, -1) if no_flip else (-1, 0)
+
+        def inner_delta(first_idx: int) -> np.ndarray:
+            """Change of the pen-up distance within each range starting at `first_idx`."""
+            if not no_flip:
+                return np.zeros(length - first_idx)
+            starts = endpoints[first_idx:, 0]
+            ends = endpoints[first_idx:, -1]
+            delta = np.abs(ends[1:] - starts[:-1]) - np.abs(ends[:-1] - starts[1:])
+            return np.hstack([0, np.cumsum(delta)])
+
         # noinspection PyShadowingNames
         def log_progress(pos):
             # only compute progress if debug output is enable
@@ -252,15 +267,16 @@ def linesort(lines: vp.LineCollection, no_flip: bool, two_opt: bool, passes: int
         while improved:
             improved = False
 
-            first = endpoints[0][0]
+            first = endpoints[0, leave]
             pen_ups = endpoints[indexes0, -1]
             pen_downs = endpoints[indexes1, 0]
 
             delta = np.abs(first - pen_downs) - np.abs(pen_ups - pen_downs)
+            delta += inner_delta(0)[:-1]
             index = int(np.argmin(delta))
             if delta[index] < min_value:
                 endpoints[: index + 1] = np.flip(
-                    endpoints[: index + 1], (0, 1)
+                    endpoints[: index + 1], flip_axes
                 )  # top to bottom, and right to left flips.
                 improved = True
                 log_progress(1)
@@ -272,28 +288,31 @@ def linesort(lines: vp.LineCollection, no_flip: bool, two_opt: bool, passes: int
                 pen_ups = endpoints[idxs, -1]
                 pen_downs = endpoints[idxs + 1, 0]
                 delta = (
-                    np.abs(mid_source - pen_ups)
-                    + np.abs(mid_dest - pen_downs)
+                    np.abs(mid_source - endpoints[idxs, enter])
+                    + np.abs(endpoints[mid, leave] - pen_downs)
                     - np.abs(pen_ups - pen_downs)
                     - np.abs(mid_source - mid_dest)
+                    + inner_delta(mid)[:-1]
                 )
                 index = int(np.argmin(delta))
                 if delta[index] < min_value:
                     endpoints[mid : mid + index + 1] = np.flip(
-                        endpoints[mid : mid + index + 1], (0, 1)
+                        endpoints[mid : mid + index + 1], flip_axes
                     )
                     improved = True
                     log_progress(mid)
 
-            last = endpoints[-1, -1]
+            last = endpoints[-1, enter]
             pen_ups = endpoints[indexes0, -1]
             pen_downs = endpoints[indexes1, 0]
 
             delta = np.abs(pen_ups - last) - np.abs(pen_ups - pen_downs)
+            inner = inner_delta(0)
+            delta += inner[-1] - inner[1:]
             index = int(np.argmin(delta))
             if delta[index] < min_value:
                 endpoints[index + 1 :] = np.flip(
-                    endpoints[index + 1 :], (0, 1)
+                    endpoints[index + 1 :], flip_axes
                 )  # top to bottom, and right to left flips.
                 improved = True
                 log_progress(length)
