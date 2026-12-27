@@ -25,6 +25,7 @@ __all__ = (
     "crop",
     "circlecrop",
     "filter_command",
+    "interpolate",
     "layout",
     "linemerge",
     "lineshuffle",
@@ -355,26 +356,31 @@ def linesimplify(lines: vp.LineCollection, tolerance):
 
 @cli.command(group="Operations")
 @click.option(
-    "-s",
-    "--step",
+    "-m",
+    "--max-length",
     type=LengthType(),
     default="1mm",
     show_default=True,
-    help="Maximum length of interpolated segments.",
+    help="Maximum length of the resulting segments.",
 )
 @layer_processor
-def interpolate(lines: vp.LineCollection, step: float) -> vp.LineCollection:
+def interpolate(lines: vp.LineCollection, max_length: float) -> vp.LineCollection:
     """Split paths into segments of at most a given length.
 
-    Every path in the layer is linearly interpolated so that no segment exceeds ``--step``
-    (1mm by default).
+    Each segment longer than `--max-length` is divided into equal parts. The existing points
+    are kept, so the shape of the paths does not change.
     """
-    if step <= 0:
-        raise click.BadParameter("step must be greater than zero")
+    if max_length <= 0:
+        raise click.BadParameter("maximum length must be greater than zero")
 
-    return lines.clone(
-        vp.interpolate(line, step) if len(line) >= 2 else line for line in lines
-    )
+    # Note: `vp.interpolate()` is not suitable because it doesn't preserve existing points.
+    new_lines = lines.clone()
+    for line in lines:
+        counts = np.maximum(1, np.ceil(np.abs(np.diff(line)) / max_length)).astype(int)
+        indices = np.hstack([0, np.cumsum(counts)])
+        new_lines.append(np.interp(np.arange(indices[-1] + 1), indices, line))
+
+    return new_lines
 
 
 @cli.command(group="Operations")

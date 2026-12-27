@@ -347,13 +347,14 @@
   
     Split paths into segments of at most a given length.
   
-    Every path in the layer is linearly interpolated so that no segment exceeds
-    ``--step`` (1mm by default).
+    Each segment longer than `--max-length` is divided into equal parts. The
+    existing points are kept, so the shape of the paths does not change.
   
   Options:
-    -s, --step LENGTH  Maximum length of interpolated segments.  [default: 1mm]
-    -l, --layer LID    Target layer(s) or 'all'.
-    --help             Show this message and exit.
+    -m, --max-length LENGTH  Maximum length of the resulting segments.  [default:
+                             1mm]
+    -l, --layer LID          Target layer(s) or 'all'.
+    --help                   Show this message and exit.
   
   '''
 # ---

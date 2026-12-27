@@ -71,6 +71,10 @@ CLI reference
 .. click:: vpype_cli:grid
    :prog: grid
 
+.. _cmd_interpolate:
+.. click:: vpype_cli:interpolate
+   :prog: interpolate
+
 .. _cmd_layout:
 .. click:: vpype_cli:layout
    :prog: layout
