@@ -554,6 +554,15 @@ def test_read_by_attr_stdin_sets_source_properties(monkeypatch):
     assert doc.sources == set()
 
 
+def test_write_layer_label_help_example(runner, capsys):
+    """The `--layer-label` example of `write --help` must work as is."""
+    help_text = runner.invoke(cli, "write --help").output
+    label = re.search(r'--layer-label "(.*)"', help_text)[1]
+
+    vpype_cli.execute(f'line -l 3 0 0 10 10 write --layer-label "{label}" -f svg -')
+    assert 'inkscape:label="Pen 3"' in capsys.readouterr().out
+
+
 def test_write_set_date(capsys):
     vpype_cli.execute("line 0 0 10 10 write -f svg -")
     output = capsys.readouterr().out
