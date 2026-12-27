@@ -232,6 +232,15 @@ def test_lcopy_empty_layer(dest):
     assert doc.layers[1].is_empty()
 
 
+def test_lcopy_empty_layer_existing_dest():
+    doc = execute(
+        "line 0 0 10 10 propset -l1 test value crop 20 20 10 10 line -l2 0 0 5 5 lcopy 1 2"
+    )
+
+    assert len(doc.layers[2]) == 1
+    assert doc.layers[2].property("test") == "value"
+
+
 def test_lswap():
     doc = execute("line -l1 0 0 10 10 line -l2 20 20 30 30 lswap 1 2")
 
