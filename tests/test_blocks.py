@@ -92,6 +92,35 @@ def test_forfile_vars(tmp_path):
     )
 
 
+def test_forfile_recursive(tmp_path):
+    (tmp_path / "sub" / "dir").mkdir(parents=True)
+    for name in ["a.svg", "sub/b.svg", "sub/dir/c.svg"]:
+        (tmp_path / name).touch()
+
+    vpype_cli.execute(
+        f"""
+        eval 'names=[]'
+        forfile '{tmp_path / "**" / "*.svg"}'
+            eval 'names.append(_name)'
+        end
+        eval 'assert names==["a.svg", "b.svg", "c.svg"]'"""
+    )
+
+
+def test_forfile_same_name_order(tmp_path, monkeypatch):
+    paths = [str(tmp_path / name) for name in ["a/f.svg", "b/f.svg", "c/f.svg"]]
+    monkeypatch.setattr("glob.glob", lambda *args, **kwargs: paths[::-1])
+
+    vpype_cli.execute(
+        """
+        eval 'parents=[]'
+        forfile '**/*.svg'
+            eval 'parents.append(_parent.name)'
+        end
+        eval 'assert parents==["a", "b", "c"]'"""
+    )
+
+
 def test_forlayer_move_by_one(make_document):
     doc = make_document(layer_count=3)
 

@@ -177,7 +177,8 @@ def forfile(state: State, processors: Iterable[ProcessorType], files: str) -> No
     """
 
     file_list = sorted(
-        glob.glob(os.path.expandvars(os.path.expanduser(files))), key=os.path.basename
+        glob.glob(os.path.expandvars(os.path.expanduser(files)), recursive=True),
+        key=lambda path: (os.path.basename(path), path),
     )
     orig_document = state.document
 
