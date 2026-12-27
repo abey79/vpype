@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Union, cast
 
 import numpy as np
+import shapely
 from shapely import GeometryCollection, MultiPoint, Point, Polygon
 from shapely.geometry import LinearRing, LineString, MultiLineString
 
@@ -43,6 +44,38 @@ def as_vector(a: np.ndarray):
     """Return a view of a complex line array that behaves as an Nx2 real array"""
     # Split complex values on a singleton axis so strided lines remain views.
     return a[:, None].view(dtype=float).reshape(len(a), 2)
+
+
+def _crop_convex(line: np.ndarray, area: Polygon) -> list[np.ndarray]:
+    """Crop a line to a convex area.
+
+    Segments are processed one by one, because Shapely's intersection of a whole geometry also
+    splits lines where they cross and removes overlapping segments.
+    """
+    segments = shapely.linestrings(
+        np.column_stack([line[:-1], line[1:]]).view(dtype=float).reshape(-1, 2, 2)
+    )
+    covered = shapely.covers(area, segments)
+    if covered.all():
+        return [line]
+
+    result: list[list[complex]] = []
+    for i in np.flatnonzero(shapely.intersects(area, segments)):
+        start, stop = line[i], line[i + 1]
+        if not covered[i]:
+            part = segments[i].intersection(area)
+            if not isinstance(part, LineString) or part.is_empty:
+                continue  # the segment only touches the area
+            a, b = (complex(*part.coords[k]) for k in (0, -1))
+            # Shapely doesn't guarantee that the direction is preserved
+            start, stop = (a, b) if abs(a - start) <= abs(b - start) else (b, a)
+
+        if result and result[-1][-1] == start == line[i]:
+            result[-1].append(stop)
+        else:
+            result.append([start, stop])
+
+    return [np.array(points) for points in result]
 
 
 class _MetadataMixin:
@@ -411,12 +444,13 @@ class LineCollection(_MetadataMixin):
         if r <= 0:
             self._lines = []
         else:
-            mls = self.as_mls()
             cropping_circle = Polygon(as_vector(circle(x, y, r, quantization)))
-            intersection = mls.intersection(cropping_circle)
+            shapely.prepare(cropping_circle)
 
-            self._lines = []
-            self.extend(intersection)
+            new_lines = []
+            for line in self._lines:
+                new_lines.extend(_crop_convex(line, cropping_circle))
+            self._lines = new_lines
 
     def filter(self, key: Callable[[np.ndarray], bool]) -> None:
         """Remove lines from the :class:`LineCollection` for which key returns False.

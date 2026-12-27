@@ -559,3 +559,28 @@ def test_document_equality(make_document, make_line_collection):
     assert doc != doc_one_more_line
 
     assert doc != "wrong type"
+
+
+@pytest.mark.parametrize(
+    ["lines", "expected"],
+    [
+        # inside: crossing, overlapping and self-crossing lines are unchanged
+        ([[-1, 1], [-1j, 1j]], [[-1, 1], [-1j, 1j]]),
+        ([[-1, 1], [-1, 1]], [[-1, 1], [-1, 1]]),
+        ([[-1, 1, -1]], [[-1, 1, -1]]),
+        ([[-2, 2, 2 + 2j, 2j, -2j]], [[-2, 2, 2 + 2j, 2j, -2j]]),
+        # crossing the circle
+        ([[-20, 20], [20j, -20j]], [[-10, 10], [10j, -10j]]),
+        ([[-20, 0, 5j, -5j, 0, 20]], [[-10, 0, 5j, -5j, 0, 10]]),
+        ([[0, 20, 20 + 20j, 20j, 0]], [[0, 10], [10j, 0]]),
+        # outside
+        ([[20, 20 + 20j], [-20 + 15j, 20 + 15j]], []),
+    ],
+)
+def test_line_collection_circle_crop(lines, expected):
+    lc = LineCollection(lines)
+    lc.circle_crop(0, 0, 10)
+    assert len(lc) == len(expected)
+    for line, expected_line in zip(lc, expected):
+        assert len(line) == len(expected_line)
+        assert np.allclose(line, expected_line, atol=1e-3)
