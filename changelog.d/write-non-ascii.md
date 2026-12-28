@@ -2,4 +2,4 @@
 type: bugfix
 ---
 
-Fixed `write` crashing or creating unreadable SVG files on Windows when a layer name or the command line contains non-ASCII characters
+Fixed crashes, unreadable SVG files, and garbled text on Windows with non-ASCII characters (e.g. in layer or file names). `write`, `read -`, `--history`, and `--include` no longer depend on the system encoding, and command files must now be encoded in UTF-8.
