@@ -760,9 +760,10 @@ def write_svg(
 ) -> None:
     """Create an SVG from a :py:class:`Document` instance.
 
-    If no page size is provided (or (0, 0) is passed), the SVG generated has bounds tightly
-    fitted around the geometries. Otherwise, the provided size (in pixel) is used. The width
-    and height is capped to a minimum of 1 pixel.
+    The page size (in pixel) is ``page_size`` if provided, or the document's page size
+    otherwise. If neither is set, or if the resulting page size is (0, 0), the SVG generated
+    has bounds tightly fitted around the geometries. The width and height is capped to a
+    minimum of 1 pixel.
 
     By default, no translation is applied on the geometry. If `center=True`, geometries are
     moved to the center of the page.
@@ -812,12 +813,11 @@ def write_svg(
         bounds = (0, 0, 1, 1)
 
     tight_size = (bounds[2] - bounds[0], bounds[3] - bounds[1])
-    if page_size:
-        # (0, 0) stands for a tight fit (e.g. `write --page-size tight`), not an actual size
-        tight = page_size == (0.0, 0.0)
-        size = tight_size if tight else page_size
-    elif document.page_size:
-        size = document.page_size
+    if not page_size:
+        page_size = document.page_size
+    # (0, 0) stands for a tight fit (e.g. `write --page-size tight`), not an actual size
+    if page_size and page_size != (0.0, 0.0):
+        size = page_size
         tight = False
     else:
         size = tight_size
