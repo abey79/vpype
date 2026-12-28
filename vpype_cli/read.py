@@ -147,6 +147,10 @@ of appearance.
     By default, the geometries are cropped to the SVG boundaries defined by its width and
     length attributes. The crop operation can be disabled with the `--no-crop` option.
 
+    By default, zero-length paths (dots) are discarded. Pass `--keep-points` to preserve them
+    as two-point lines with identical ends. Note that some commands still drop zero-length
+    lines (for example `circlecrop`, `snap`, and `splitall`).
+
     In general, SVG boundaries are determined by the `width` and `height` of the top-level
     <svg> tag. However, some SVGs may have their width and/or height specified as percent
     value or even miss them altogether (in which case they are assumed to be set to 100%). In

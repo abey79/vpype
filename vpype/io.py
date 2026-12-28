@@ -316,7 +316,8 @@ def _flattened_paths_to_line_collection(
         metadata: if provided, metadata to include in the returned
             :class:`vpype.LineCollection` instance
         keep_points: if ``True``, preserve zero-length paths (e.g. ``M x y L x y`` or
-            ``M x y Z``) as single-point segments ``[p, p]`` instead of discarding them
+            ``M x y Z``) as two-point lines with identical ends ``[p, p]`` instead of
+            discarding them
 
     Returns:
         new :class:`LineCollection` instance containing the converted geometries and the
@@ -344,10 +345,9 @@ def _flattened_paths_to_line_collection(
                 seg = svgelements.Line(start=seg.start, end=seg.end)
 
             if isinstance(seg, svgelements.Move):
-                if len(point_stack) > 0:
-                    _flush_stack()
-                    point_stack = _ComplexStack()
-                    has_draw_segment = False
+                _flush_stack()
+                point_stack = _ComplexStack()
+                has_draw_segment = False
 
                 point_stack.append(complex(seg.end))
             elif isinstance(seg, svgelements.Line | svgelements.Close):
@@ -419,6 +419,7 @@ def read_svg(
     parallel: bool = False,
     default_width: float | None = None,
     default_height: float | None = None,
+    *,
     keep_points: bool = False,
 ) -> tuple[LineCollection, float, float]:
     """Read an SVG file and return its content as a :class:`LineCollection` instance.
@@ -443,8 +444,8 @@ def read_svg(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
-        keep_points: if ``True``, preserve zero-length paths as single-point segments
-            ``[p, p]`` instead of discarding them
+        keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
+            ends ``[p, p]`` instead of discarding them
 
     Returns:
         tuple containing a :class:`LineCollection` with the imported geometries as well as the
@@ -491,6 +492,7 @@ def read_multilayer_svg(
     parallel: bool = False,
     default_width: float | None = None,
     default_height: float | None = None,
+    *,
     keep_points: bool = False,
 ) -> Document:
     """Read a multilayer SVG file and return its content as a :class:`Document` instance
@@ -530,8 +532,8 @@ def read_multilayer_svg(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
-        keep_points: if ``True``, preserve zero-length paths as single-point segments
-            ``[p, p]`` instead of discarding them
+        keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
+            ends ``[p, p]`` instead of discarding them
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
@@ -655,6 +657,7 @@ def read_svg_by_attributes(
     parallel: bool = False,
     default_width: float | None = None,
     default_height: float | None = None,
+    *,
     keep_points: bool = False,
 ) -> Document:
     """Read an SVG file by sorting geometries by unique combination of provided attributes.
@@ -680,8 +683,8 @@ def read_svg_by_attributes(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
-        keep_points: if ``True``, preserve zero-length paths as single-point segments
-            ``[p, p]`` instead of discarding them
+        keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
+            ends ``[p, p]`` instead of discarding them
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG

@@ -225,6 +225,23 @@ def test_viewer_empty_layer(assert_image_similarity, render_kwargs):
     render_image(doc, (1024, 1024), **render_kwargs)
 
 
+def test_viewer_preview_zero_length_line(assert_image_similarity):
+    # Note: assert_image_similarity added for automated exclusion on unsupported runner
+    empty_doc = vp.Document(page_size=(100.0, 100.0))
+    dot_doc = vp.Document(page_size=(100.0, 100.0))
+    dot_doc.add(vp.LineCollection([[50 + 50j, 50 + 50j]]), 1)
+
+    kwargs = {
+        "view_mode": ViewMode.PREVIEW,
+        "default_pen_width": 10.0,
+        "show_ruler": False,
+    }
+    empty_arr = np.asarray(render_image(empty_doc, (256, 256), **kwargs))
+    dot_arr = np.asarray(render_image(dot_doc, (256, 256), **kwargs))
+    assert np.all(empty_arr[128, 128, :3] == 255)
+    assert np.any(dot_arr[128, 128, :3] < 255)
+
+
 def test_viewer_zoom_scale(assert_image_similarity):
     # Note: this test relies on lack of metadata
     doc = vp.read_multilayer_svg(str(TEST_FILE_DIRECTORY / "issue_124/plotter.svg"), 0.4)

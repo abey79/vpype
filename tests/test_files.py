@@ -452,6 +452,7 @@ def test_read_keep_points(tmp_path):
         tmp_path,
         '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
         '<path d="M26.5,28.5H26.5V28.5" fill="none" stroke="black" stroke-width="1"/>'
+        '<path d="M10,10 M20,20" fill="none" stroke="black" stroke-width="1"/>'
         "</svg>",
     )
 
@@ -468,6 +469,32 @@ def test_read_keep_points(tmp_path):
     doc_keep = vp.read_multilayer_svg(path, quantization=0.1, crop=False, keep_points=True)
     assert len(doc_keep.layers[1]) == 1
     assert np.allclose(doc_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+    doc_attr_default = vp.read_svg_by_attributes(
+        path, attributes=["stroke"], quantization=0.1, crop=False
+    )
+    assert doc_attr_default.is_empty()
+
+    doc_attr_keep = vp.read_svg_by_attributes(
+        path, attributes=["stroke"], quantization=0.1, crop=False, keep_points=True
+    )
+    assert len(doc_attr_keep.layers[1]) == 1
+    assert np.allclose(doc_attr_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+    cli_default = vpype_cli.execute(f"read --no-crop '{path}'")
+    assert cli_default.is_empty()
+
+    cli_keep = vpype_cli.execute(f"read --keep-points --no-crop '{path}'")
+    assert len(cli_keep.layers[1]) == 1
+    assert np.allclose(cli_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+    cli_single = vpype_cli.execute(f"read --single-layer --keep-points --no-crop '{path}'")
+    assert len(cli_single.layers[1]) == 1
+    assert np.allclose(cli_single.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+    cli_attr = vpype_cli.execute(f"read --attr stroke --keep-points --no-crop '{path}'")
+    assert len(cli_attr.layers[1]) == 1
+    assert np.allclose(cli_attr.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
 
 
 def test_read_layer_assumes_single_layer(caplog):

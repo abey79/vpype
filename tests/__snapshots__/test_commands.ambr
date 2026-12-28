@@ -1019,6 +1019,11 @@
     width and length attributes. The crop operation can be disabled with the
     `--no-crop` option.
   
+    By default, zero-length paths (dots) are discarded. Pass `--keep-points` to
+    preserve them as two-point lines with identical ends. Note that some commands
+    still drop zero-length lines (for example `circlecrop`, `snap`, and
+    `splitall`).
+  
     In general, SVG boundaries are determined by the `width` and `height` of the
     top-level <svg> tag. However, some SVGs may have their width and/or height
     specified as percent value or even miss them altogether (in which case they
@@ -1082,6 +1087,8 @@
                                   expressed as percentage or missing altogether
                                   (see `write` command for possible format).
     -dl, --display-landscape      Use landscape orientation for display size.
+    --keep-points                 Keep zero-length paths (points) instead of
+                                  discarding them.
     --help                        Show this message and exit.
   
   '''

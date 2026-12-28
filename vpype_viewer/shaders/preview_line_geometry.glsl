@@ -45,7 +45,7 @@ void main(void)
 
     // Determine the direction of each of the 3 segments (previous, current, next)
     vec2 v0 = normalize(p1 - p0);
-    vec2 v1 = normalize(p2 - p1);
+    vec2 v1 = p1 == p2 ? vec2(1.0, 0.0) : normalize(p2 - p1);
     vec2 v2 = normalize(p3 - p2);
 
     float v0v1 = dot(v0, v1);
