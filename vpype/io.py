@@ -337,11 +337,15 @@ def _flattened_paths_to_line_collection(
         has_draw_segment = False
 
         def _flush_stack() -> None:
-            if len(point_stack) > 0:
-                if keep_points and has_draw_segment and len(point_stack) == 1:
-                    pt = point_stack.get()[0]
-                    point_stack.append(pt)
-                result.append(point_stack.get())
+            if not has_draw_segment or not point_stack:
+                return
+
+            points = point_stack.get()
+            if points[0] == points[-1] and np.all(points == points[0]):
+                if keep_points:
+                    result.append(np.repeat(points[0], 2))
+            else:
+                result.append(points)
 
         for seg in path:
             # handle cases of zero radius Arc

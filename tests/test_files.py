@@ -447,11 +447,20 @@ def test_read_color_only_when_specified(tmp_path, attribs, expected):
     assert lc.metadata.get(vp.METADATA_FIELD_COLOR) == expected
 
 
-def test_read_keep_points(tmp_path):
+@pytest.mark.parametrize(
+    "dot",
+    [
+        '<path d="M26.5,28.5H26.5V28.5"/>',
+        '<polyline points="26.5,28.5 26.5,28.5"/>',
+        '<polygon points="26.5,28.5 26.5,28.5 26.5,28.5"/>',
+        '<path d="M26.5,28.5 Q26.5,28.5 26.5,28.5"/>',
+    ],
+)
+def test_read_keep_points(tmp_path, dot):
     path = _write_svg_file(
         tmp_path,
         '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
-        '<path d="M26.5,28.5H26.5V28.5" fill="none" stroke="black" stroke-width="1"/>'
+        f'<g fill="none" stroke="black" stroke-width="1">{dot}</g>'
         '<path d="M10,10 M20,20" fill="none" stroke="black" stroke-width="1"/>'
         "</svg>",
     )
