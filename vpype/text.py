@@ -161,6 +161,8 @@ def _word_wrap(
 
         fields = itertools.groupby(line, lambda c: c.isspace())
         fields = ["".join(g) for _, g in fields]
+        if fields[0].isspace():  # keep the indentation with the first word
+            fields[:2] = ["".join(fields[:2])]
         if len(fields) % 2 == 1:
             fields.append("")
         x = ""
