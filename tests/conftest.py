@@ -128,7 +128,7 @@ def pytest_addoption(parser):
     parser.addoption(
         "--skip-image-similarity",
         action="store_true",
-        help="Skip tests using assert_image_similarity().",
+        help="Skip tests requiring an OpenGL context.",
     )
 
     parser.addoption(
@@ -138,13 +138,23 @@ def pytest_addoption(parser):
     )
 
 
+def pytest_runtest_setup(item):
+    skip_gl = item.config.getoption("--skip-image-similarity")
+    if skip_gl and item.get_closest_marker("requires_gl") is not None:
+        pytest.skip("OpenGL test skipped (--skip-image-similarity)")
+
+
+def _image_test_id(name: str) -> str:
+    return name.replace("[", "-").replace("]", "-").replace("/", "_").rstrip("-")
+
+
 def write_image_similarity_fail_report(
     image: Image.Image,
     reference_image: Image.Image,
     image_array: np.ndarray,
     reference_image_array: np.ndarray,
     test_id: str,
-    diff: float,
+    message: str,
 ) -> None:
     report_dir = pathlib.Path.cwd() / "test_report_img_sim" / test_id
     report_dir.mkdir(parents=True, exist_ok=True)
@@ -156,47 +166,55 @@ def write_image_similarity_fail_report(
     np.save(str(report_dir / "test_image_array.npy"), image_array)
     np.save(str(report_dir / "reference_image_array.npy"), reference_image_array)
     with open(str(report_dir / "report.txt"), "w") as fp:
-        fp.write(f"Test ID: {test_id}\nComputed different: {diff}")
+        fp.write(f"Test ID: {test_id}\n{message}\n")
 
 
 @pytest.fixture
 def assert_image_similarity(request) -> Callable:
-    if request.config.getoption("--skip-image-similarity"):
-        pytest.skip("image similarity test skipped (--skip-image-similarity)")
-
+    """Check global RMS and count pixels exceeding a tolerance in any channel."""
     store_ref_image = request.config.getoption("--store-ref-images")
-    test_id = request.node.name
-    test_id = test_id.replace("[", "-").replace("]", "-").replace("/", "_").rstrip("-")
-    path = REFERENCE_IMAGES_DIR + os.path.sep + test_id + ".png"
+    test_id = _image_test_id(request.node.name)
 
-    def _assert_image_similarity(img: Image.Image) -> None:
-        nonlocal store_ref_image, test_id, path
-
+    def _assert_image_similarity(
+        img: Image.Image,
+        *,
+        max_rms: float = 6.5,
+        pixel_threshold: int = 16,
+        max_bad_pixels: int = 0,
+    ) -> None:
+        path = pathlib.Path(REFERENCE_IMAGES_DIR) / f"{test_id}.png"
         if store_ref_image:  # pragma: no cover
             img.save(path)
             pytest.skip("storing reference images")
-        else:
-            try:
-                ref_img = Image.open(path)
-            except FileNotFoundError:
-                pytest.fail(f"reference image {path} not found")
-                return
 
+        try:
+            ref_img = Image.open(path)
+        except FileNotFoundError:
+            pytest.fail(f"reference image {path} not found")
+
+        with ref_img:
+            assert img.size == ref_img.size, (
+                f"image size mismatch: actual {img.size}, expected {ref_img.size}"
+            )
             img = img.convert(ref_img.mode)
-            img = img.resize(ref_img.size)
-            ref_img_arr = np.asarray(ref_img).astype("float")
-            img_arr = np.asarray(img).astype("float")
-            sum_sq_diff = np.mean((ref_img_arr - img_arr) ** 2)
+            ref_img_arr = np.asarray(ref_img, dtype=np.float32)
+            img_arr = np.asarray(img, dtype=np.float32)
+            diff = np.abs(ref_img_arr - img_arr)
+            rms = np.sqrt(np.mean(diff**2, dtype=np.float64))
+            pixel_diff = diff.max(axis=-1) if diff.ndim == 3 else diff
+            bad_pixels = np.count_nonzero(pixel_diff > pixel_threshold)
 
-            if sum_sq_diff != 0:
-                normalized_sum_sq_diff = sum_sq_diff / np.sqrt(sum_sq_diff)
-                if normalized_sum_sq_diff > 6.5:  # pragma: no cover
-                    write_image_similarity_fail_report(
-                        img, ref_img, img_arr, ref_img_arr, test_id, normalized_sum_sq_diff
-                    )
-                    pytest.fail(
-                        f"image similarity test failed (rms: {normalized_sum_sq_diff})"
-                    )
+            if rms > max_rms or bad_pixels > max_bad_pixels:
+                row, column = np.unravel_index(pixel_diff.argmax(), pixel_diff.shape)
+                message = (
+                    f"image similarity test failed: rms: {rms:.4f} (limit {max_rms}), "
+                    f"bad pixels: {bad_pixels} (>{pixel_threshold}, limit {max_bad_pixels}), "
+                    f"max pixel diff: {pixel_diff[row, column]:.0f} at (x={column}, y={row})"
+                )
+                write_image_similarity_fail_report(
+                    img, ref_img, img_arr, ref_img_arr, test_id, message
+                )
+                pytest.fail(message)
 
     return _assert_image_similarity
 

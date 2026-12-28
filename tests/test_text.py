@@ -69,6 +69,7 @@ def test_word_wrap_hyphenates_indented_word(text, width, expected):
     assert _word_wrap(text, width, "en", len) == expected
 
 
+@pytest.mark.requires_gl
 @pytest.mark.parametrize("font_name", ["timesg", "futural", "gothiceng"])
 @pytest.mark.parametrize(
     ["align", "line_spacing", "justify"],
@@ -103,4 +104,4 @@ def test_text_block_render(assert_image_similarity, font_name, align, line_spaci
     renderer.engine.unit_type = UnitType.PIXELS
     renderer.engine.origin = (-20, -20)
     renderer.engine.scale = 1.8
-    assert_image_similarity(renderer.render())
+    assert_image_similarity(renderer.render(), max_bad_pixels=4000)
