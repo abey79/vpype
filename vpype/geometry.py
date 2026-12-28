@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import numpy as np
+import shapely
+from shapely import Polygon
 
 __all__ = ["line_length", "is_closed", "interpolate", "crop_half_plane", "crop", "reloop"]
 
@@ -166,6 +168,40 @@ def crop(line: np.ndarray, x1: float, y1: float, x2: float, y2: float) -> list[n
     line_list = _crop_half_plane_mult(line_list, x2, axis=0, keep_smaller=True)
     line_list = _crop_half_plane_mult(line_list, y1, axis=1, keep_smaller=False)
     return _crop_half_plane_mult(line_list, y2, axis=1, keep_smaller=True)
+
+
+def _crop_convex(line: np.ndarray, area: Polygon) -> list[np.ndarray]:
+    """Crop a line to a convex area.
+
+    Segments are processed one by one, because Shapely's intersection of a whole geometry also
+    splits lines where they cross and removes overlapping segments.
+    """
+    segments = shapely.linestrings(
+        np.column_stack([line[:-1], line[1:]]).view(dtype=float).reshape(-1, 2, 2)
+    )
+    covered = shapely.covers(area, segments)
+    if covered.all():
+        return [line]
+
+    segments[~covered] = shapely.intersection(segments[~covered], area)
+
+    result: list[list[complex]] = []
+    for i in np.flatnonzero(~shapely.is_empty(segments)):
+        start, stop = line[i], line[i + 1]
+        if not covered[i]:
+            points = shapely.get_coordinates(segments[i]).view(dtype=complex).reshape(-1)
+            # keep the points closest to each end: the intersection may have several parts
+            start = points[np.argmin(np.abs(points - start))]
+            stop = points[np.argmin(np.abs(points - stop))]
+            if start == stop:
+                continue  # the segment only touches the area
+
+        if result and result[-1][-1] == start == line[i]:
+            result[-1].append(stop)
+        else:
+            result.append([start, stop])
+
+    return [np.array(points) for points in result]
 
 
 def reloop(line: np.ndarray, loc: int | None = None) -> np.ndarray:
