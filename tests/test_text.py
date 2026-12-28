@@ -104,4 +104,4 @@ def test_text_block_render(assert_image_similarity, font_name, align, line_spaci
     renderer.engine.unit_type = UnitType.PIXELS
     renderer.engine.origin = (-20, -20)
     renderer.engine.scale = 1.8
-    assert_image_similarity(renderer.render(), max_bad_pixels=4000)
+    assert_image_similarity(renderer.render())

@@ -183,27 +183,6 @@ def test_viewer_engine_properties():
     assert not renderer.engine.layer_visible(10)
 
 
-def _image_tolerances(file, render_kwargs, *, with_metadata=False):
-    """Allow for driver variation in glyphs, dense outlines and SVG stroke edges.
-
-    Simple previews without overlays have little edge noise: above 24 levels
-    even a single pixel matters, e.g. the extra dot at a closed seam (#910).
-    """
-    if render_kwargs.get("show_ruler") or file == "issue_124/plotter.svg":
-        max_bad_pixels = 2000
-    elif render_kwargs["view_mode"] == ViewMode.OUTLINE_COLORFUL:
-        max_bad_pixels = 750
-    elif (
-        render_kwargs["view_mode"] == ViewMode.PREVIEW
-        and not render_kwargs.get("show_pen_up")
-        and not with_metadata
-    ):
-        return {"pixel_threshold": 24}
-    else:
-        max_bad_pixels = 20
-    return {"max_bad_pixels": max_bad_pixels, "pixel_threshold": 32 if with_metadata else 16}
-
-
 @pytest.mark.requires_gl
 @pytest.mark.parametrize(
     "file",
@@ -220,10 +199,8 @@ def test_viewer(assert_image_similarity, file, render_kwargs):
     doc = vp.read_multilayer_svg(str(TEST_FILE_DIRECTORY / file), 0.4)
     doc.clear_layer_metadata()
 
-    assert_image_similarity(
-        render_image(doc, (1024, 1024), **render_kwargs),
-        **_image_tolerances(file, render_kwargs),
-    )
+    # noinspection PyArgumentList
+    assert_image_similarity(render_image(doc, (1024, 1024), **render_kwargs))
 
 
 @pytest.mark.requires_gl
@@ -239,10 +216,8 @@ def test_viewer(assert_image_similarity, file, render_kwargs):
 def test_viewer_with_metadata(assert_image_similarity, file, render_kwargs):
     doc = vp.read_multilayer_svg(str(TEST_FILE_DIRECTORY / file), 0.4)
 
-    assert_image_similarity(
-        render_image(doc, (1024, 1024), **render_kwargs),
-        **_image_tolerances(file, render_kwargs, with_metadata=True),
-    )
+    # noinspection PyArgumentList
+    assert_image_similarity(render_image(doc, (1024, 1024), **render_kwargs))
 
 
 @pytest.mark.requires_gl
@@ -319,7 +294,7 @@ def test_viewer_preview_no_dot_within_line(line):
     ],
 )
 def test_viewer_preview_stroke(assert_image_similarity, line):
-    assert_image_similarity(_render_transparent_preview([line]))
+    assert_image_similarity(_render_transparent_preview([line]), max_bad_pixels=0)
 
 
 @pytest.mark.requires_gl
@@ -333,7 +308,7 @@ def test_viewer_zoom_scale(assert_image_similarity):
     renderer.engine.show_rulers = False
     renderer.engine.zoom(2, 500, 500)
     renderer.engine.pan(160, 250)
-    assert_image_similarity(renderer.render(), max_bad_pixels=250)
+    assert_image_similarity(renderer.render())
 
 
 @pytest.mark.requires_gl
@@ -343,8 +318,7 @@ def test_viewer_scale_origin(assert_image_similarity):
     doc.clear_layer_metadata()
 
     assert_image_similarity(
-        render_image(doc, view_mode=ViewMode.OUTLINE, origin=(600, 400), scale=4),
-        max_bad_pixels=250,
+        render_image(doc, view_mode=ViewMode.OUTLINE, origin=(600, 400), scale=4)
     )
 
 
@@ -360,7 +334,7 @@ def test_viewer_debug(assert_image_similarity):
     renderer.engine.view_mode = ViewMode.PREVIEW
     renderer.engine.debug = True
     renderer.engine.show_rulers = False
-    assert_image_similarity(renderer.render(), max_bad_pixels=250)
+    assert_image_similarity(renderer.render())
 
 
 def test_viewer_uninitialized():

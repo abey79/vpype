@@ -72,7 +72,7 @@ def test_show(assert_image_similarity, runner, monkeypatch, commands, params):
     res = runner.invoke(cli, f"{commands} show {params}")
 
     assert res.exit_code == 0
-    assert_image_similarity(image, max_bad_pixels=250)
+    assert_image_similarity(image)
 
 
 def test_show_must_return_document(runner, monkeypatch):

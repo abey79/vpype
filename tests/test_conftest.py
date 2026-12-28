@@ -45,49 +45,40 @@ def white_image(monkeypatch, tmp_path, request):
     return image
 
 
-def test_image_similarity(assert_image_similarity, white_image):
-    """A local defect must fail even when the full-image RMS is negligible."""
-    image = white_image
-    image.putpixel((12, 34), (239, 255, 255))
-    assert_image_similarity(image)
-    image.putpixel((12, 34), (179, 179, 255))
+def test_image_similarity_pixel_threshold(assert_image_similarity, white_image):
+    white_image.putpixel((12, 34), (239, 255, 255))
+    assert_image_similarity(white_image, max_bad_pixels=0)
+    white_image.putpixel((12, 34), (238, 255, 255))
     with pytest.raises(pytest.fail.Exception, match=r"bad pixels: 1 .*x=12, y=34"):
-        assert_image_similarity(image)
-    assert_image_similarity(image, max_bad_pixels=1)
-
-    with pytest.raises(pytest.fail.Exception, match=r"rms: 7\.0000"):
-        assert_image_similarity(Image.new("RGB", image.size, (248, 248, 248)))
-
-
-@pytest.mark.parametrize("threshold", [16, 24, 32])
-def test_image_similarity_pixel_threshold(assert_image_similarity, white_image, threshold):
-    options = {} if threshold == 16 else {"pixel_threshold": threshold}
-    white_image.putpixel((0, 0), (255 - threshold, 255, 255))
-    assert_image_similarity(white_image, **options)
-    white_image.putpixel((0, 0), (255 - threshold - 1, 255, 255))
-    with pytest.raises(pytest.fail.Exception, match="bad pixels: 1 "):
-        assert_image_similarity(white_image, **options)
+        assert_image_similarity(white_image, max_bad_pixels=0)
 
 
 def test_image_similarity_bad_pixel_limit(assert_image_similarity, white_image):
-    white_image.putpixel((0, 0), (0, 0, 0))
-    white_image.putpixel((1, 0), (0, 0, 0))
-    assert_image_similarity(white_image, max_bad_pixels=2)
-    white_image.putpixel((2, 0), (0, 0, 0))
-    with pytest.raises(pytest.fail.Exception, match="bad pixels: 3 "):
-        assert_image_similarity(white_image, max_bad_pixels=2)
+    white_image.paste("lightgray", (0, 0, 20, 10))
+    assert_image_similarity(white_image.copy(), max_bad_pixels=200)
+    with pytest.raises(pytest.fail.Exception, match="bad pixels: 200 "):
+        assert_image_similarity(white_image, max_bad_pixels=199)
 
 
-def test_image_similarity_size_mismatch(assert_image_similarity, white_image):
-    with pytest.raises(AssertionError, match=r"actual \(128, 64\).*expected \(256, 256\)"):
+def test_image_similarity_rms(assert_image_similarity, white_image):
+    """A small difference over the whole image must fail even without any bad pixel."""
+    with pytest.raises(pytest.fail.Exception, match=r"rms: 7\.0000 .*bad pixels: 0 "):
+        assert_image_similarity(Image.new("RGB", white_image.size, (248, 248, 248)))
+
+
+def test_image_similarity_size_mismatch(assert_image_similarity, white_image, tmp_path):
+    with pytest.raises(
+        pytest.fail.Exception, match=r"actual \(128, 64\).*expected \(256, 256\)"
+    ):
         assert_image_similarity(white_image.crop((0, 0, 128, 64)))
+    assert len(list(tmp_path.glob("test_report_img_sim/*/test_image.png"))) == 1
 
 
 @pytest.mark.parametrize(
     ("node_id", "outcome"),
     [
         ("test_viewer.py::test_viewer_engine_properties", {"skipped": 1}),
-        ("test_conftest.py::test_image_similarity", {"passed": 1}),
+        ("test_conftest.py::test_image_similarity_rms", {"passed": 1}),
     ],
 )
 def test_skip_image_similarity(pytester, node_id, outcome):
