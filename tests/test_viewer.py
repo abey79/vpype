@@ -242,6 +242,39 @@ def test_viewer_preview_zero_length_line(assert_image_similarity):
     assert np.any(dot_arr[128, 128, :3] < 255)
 
 
+def _render_transparent_preview(lines) -> np.ndarray:
+    doc = vp.Document(page_size=(100.0, 100.0))
+    doc.add(vp.LineCollection(lines), 1)
+    img = render_image(
+        doc,
+        (256, 256),
+        view_mode=ViewMode.PREVIEW,
+        default_pen_width=10.0,
+        default_pen_opacity=0.3,
+        show_ruler=False,
+    )
+    return np.asarray(img.convert("RGB"))
+
+
+def test_viewer_preview_dot_opacity(assert_image_similarity):
+    dot = _render_transparent_preview([[50 + 50j, 50 + 50j]])
+    line = _render_transparent_preview([[20 + 50j, 80 + 50j]])
+    assert dot[128, 128].tolist() == line[128, 128].tolist()
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param([50 + 20j, 80 + 70j, 20 + 70j, 50 + 20j], id="closed"),
+        pytest.param([20 + 70j, 50 + 20j, 50 + 20j, 80 + 70j], id="duplicate_point"),
+    ],
+)
+def test_viewer_preview_no_dot_within_line(assert_image_similarity, line):
+    """Zero-length segments within a line must not be drawn on top of their neighbors."""
+    overlap = _render_transparent_preview([[20 + 50j, 80 + 50j], [50 + 20j, 50 + 80j]])
+    assert _render_transparent_preview([line]).min() == overlap.min()
+
+
 def test_viewer_zoom_scale(assert_image_similarity):
     # Note: this test relies on lack of metadata
     doc = vp.read_multilayer_svg(str(TEST_FILE_DIRECTORY / "issue_124/plotter.svg"), 0.4)
