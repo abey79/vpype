@@ -184,14 +184,13 @@ def _crop_convex(line: np.ndarray, area: Polygon) -> list[np.ndarray]:
     if covered.all():
         return [line]
 
+    segments[~covered] = shapely.intersection(segments[~covered], area)
+
     result: list[list[complex]] = []
-    for i in np.flatnonzero(shapely.intersects(area, segments)):
+    for i in np.flatnonzero(~shapely.is_empty(segments)):
         start, stop = line[i], line[i + 1]
         if not covered[i]:
-            points = shapely.get_coordinates(segments[i].intersection(area))
-            points = points.view(dtype=complex).reshape(-1)
-            if len(points) == 0:
-                continue
+            points = shapely.get_coordinates(segments[i]).view(dtype=complex).reshape(-1)
             # keep the points closest to each end: the intersection may have several parts
             start = points[np.argmin(np.abs(points - start))]
             stop = points[np.argmin(np.abs(points - stop))]
