@@ -1,15 +1,11 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from PIL import Image
 
 import vpype as vp
 
 from . import conftest
-
-pytest_plugins = ["pytester"]
 
 
 def test_make_line_collection(make_line_collection):
@@ -72,15 +68,3 @@ def test_image_similarity_size_mismatch(assert_image_similarity, white_image, tm
     ):
         assert_image_similarity(white_image.crop((0, 0, 128, 64)))
     assert len(list(tmp_path.glob("test_report_img_sim/*/test_image.png"))) == 1
-
-
-@pytest.mark.parametrize(
-    ("node_id", "outcome"),
-    [
-        ("test_viewer.py::test_viewer_engine_properties", {"skipped": 1}),
-        ("test_conftest.py::test_image_similarity_rms", {"passed": 1}),
-    ],
-)
-def test_skip_image_similarity(pytester, node_id, outcome):
-    result = pytester.runpytest("--skip-image-similarity", Path(__file__).parent / node_id)
-    result.assert_outcomes(**outcome)

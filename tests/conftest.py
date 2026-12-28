@@ -129,22 +129,10 @@ def pytest_addoption(parser):
     )
 
     parser.addoption(
-        "--skip-image-similarity",
-        action="store_true",
-        help="Skip tests requiring an OpenGL context.",
-    )
-
-    parser.addoption(
         "--store-ref-svg",
         action="store_true",
         help="Write reference SVGs for reference_svg().",
     )
-
-
-def pytest_runtest_setup(item):
-    skip_gl = item.config.getoption("--skip-image-similarity")
-    if skip_gl and item.get_closest_marker("requires_gl") is not None:
-        pytest.skip("OpenGL test skipped (--skip-image-similarity)")
 
 
 def _image_test_id(name: str) -> str:

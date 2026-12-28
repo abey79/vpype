@@ -67,9 +67,9 @@ jobs:
       run: |
         uv run --no-sync pytest
       if: matrix.os == 'macos-latest' && matrix.python-version != env.PRIMARY_PYTHON
-    - name: Pytest (no image similarity check)
+    - name: Pytest (no OpenGL tests)
       run: |
-        uv run --no-sync pytest --skip-image-similarity
+        uv run --no-sync pytest -m "not requires_gl"
       if: matrix.os != 'macos-latest'
     - name: Upload comparison test results
       if: failure()
