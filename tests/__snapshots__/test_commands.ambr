@@ -1347,8 +1347,10 @@
   
     Split layers by drawing distance.
   
-    This command will keep the N first lines whose cumulated length is less than
-    DIST. The remaining lines are spread to the next available layers.
+    Split each layer so that the cumulative length of its lines does not exceed
+    DIST. The first lines are kept in the original layer and the remaining ones
+    are spread to the next available layers. A single line longer than DIST is
+    kept whole, in its own layer.
   
     This command works at the line level. A finer-grained result can be obtained
     at the segment level using the `splitall splitdist linemerge` sequence of

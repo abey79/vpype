@@ -867,8 +867,9 @@ def splitdist(
 ) -> vp.Document:
     """Split layers by drawing distance.
 
-    This command will keep the N first lines whose cumulated length is less than DIST.
-    The remaining lines are spread to the next available layers.
+    Split each layer so that the cumulative length of its lines does not exceed DIST. The first
+    lines are kept in the original layer and the remaining ones are spread to the next
+    available layers. A single line longer than DIST is kept whole, in its own layer.
 
     This command works at the line level. A finer-grained result can be obtained at the segment
     level using the `splitall splitdist linemerge` sequence of commands.
@@ -881,21 +882,20 @@ def splitdist(
             new_doc.add(lines, layer_id)
             continue
 
-        cumulative_length = 0
-        split_lines = lines.clone()
-        num_lines = len(lines)
+        max_length = dist + 1e-6  # lines adding up to exactly `dist` may exceed it by rounding
+        cumulative_length = 0.0
+        split_layers = [lines.clone()]
 
-        for i, line in enumerate(lines):
-            current_line_length = np.sum(np.abs(np.diff(line)))
-            split_lines.append(line)
-            cumulative_length += current_line_length
+        for line in lines:
+            length = vp.line_length(line)
+            if not split_layers[-1].is_empty() and cumulative_length + length > max_length:
+                split_layers.append(lines.clone())
+                cumulative_length = 0.0
+            split_layers[-1].append(line)
+            cumulative_length += length
 
-            if cumulative_length >= dist or i == num_lines - 1:
-                if new_doc.layers[layer_id].is_empty():
-                    new_doc.add(split_lines, layer_id, with_metadata=True)
-                else:
-                    new_doc.add(split_lines, new_doc.free_id(), with_metadata=True)
-                split_lines = lines.clone()
-                cumulative_length = 0
+        for i, split_lines in enumerate(split_layers):
+            target_id = layer_id if i == 0 else new_doc.free_id()
+            new_doc.add(split_lines, target_id, with_metadata=True)
 
     return new_doc
