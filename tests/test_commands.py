@@ -617,6 +617,23 @@ def test_layout_tight():
     assert doc.page_size == pytest.approx((4 * CM, 5 * CM))
 
 
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize(
+    ("line", "args", "expected"),
+    [
+        ("5 0 5 100", "tight", [10 + 10j, 10 + 110j]),
+        ("0 5 100 5", "tight", [10 + 10j, 110 + 10j]),
+        ("5 5 5 5", "tight", [10 + 10j, 10 + 10j]),
+        ("5 0 5 100", "200x300", [100 + 10j, 100 + 290j]),
+        ("0 5 100 5", "200x300", [10 + 150j, 190 + 150j]),
+        ("5 5 5 5", "200x300", [100 + 150j, 100 + 150j]),
+    ],
+)
+def test_layout_fit_to_margins_zero_size(line, args, expected):
+    doc = vpype_cli.execute(f"line {line} layout -m 10 {args}")
+    assert doc.layers[1][0] == pytest.approx(np.array(expected))
+
+
 def test_layout_no_bbox():
     doc = vpype_cli.execute("pagesize 10x10cm rect 0 0 1cm 1cm layout --no-bbox 30x30cm")
     assert doc.page_size == pytest.approx((30 * CM, 30 * CM))
