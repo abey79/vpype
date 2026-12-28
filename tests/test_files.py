@@ -578,15 +578,20 @@ def test_write_page_size_tight(capsys, page_size_cmd):
 
 
 @pytest.mark.parametrize(
-    ("write_args", "page_size"), [("", (300, 150)), ("-p 400x500", (400, 500))]
+    ("write_args", "page_size", "bounds"),
+    [
+        ("", (300, 150), (0, 0, 300, 150)),
+        ("-p 400x500", (400, 500), (100, 200, 400, 350)),
+    ],
 )
-def test_write_after_pagesize_tight(capsys, write_args, page_size):
+def test_write_after_pagesize_tight(capsys, write_args, page_size, bounds):
     """`pagesize tight` has the same effect as `write -p tight`, unless overridden"""
     vpype_cli.execute(f"rect 100 200 300 150 pagesize tight write {write_args} -f svg -")
     svg = io.StringIO(capsys.readouterr().out)
     doc = vp.read_multilayer_svg(svg, quantization=0.1, crop=False)
 
     assert doc.page_size == pytest.approx(page_size, abs=1e-3)
+    assert doc.bounds() == pytest.approx(bounds, abs=1e-3)
 
 
 _PAGE_SIZE_EXAMPLES = [
