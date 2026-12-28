@@ -35,6 +35,7 @@ To run the working tree, use `uv run vpype ...`. A bare `vpype` may be a separat
 - If you change a command's help, update its snapshot with `uv run pytest tests/test_commands.py --snapshot-update`, and check that no other snapshot changed.
 - Export new commands in their module's `__all__`, and add them to `docs/reference.rst` and to the Feature Overview in `README.md`.
 - Reread the full diff. Remove unrelated changes, and check that comments, docstrings, and the changelog fragment match the final code.
+- If the change affects what is drawn or displayed, consider illustrating it in the PR description, e.g. with a before/after image for a fix or an example of the result for a feature. Do not add the image to the PR's commits.
 - Fill in the PR template, and make sure the description matches the final code, including option names. Use "Fixes #123" only if the PR fully resolves the issue.
 
 ## Python versions
