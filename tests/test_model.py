@@ -575,6 +575,8 @@ def test_document_equality(make_document, make_line_collection):
         ([[0, 20, 20 + 20j, 20j, 0]], [[0, 10], [10j, 0]]),
         # outside
         ([[20, 20 + 20j], [-20 + 15j, 20 + 15j]], []),
+        # outside, touching the circle
+        ([[10, 20]], []),
     ],
 )
 def test_line_collection_circle_crop(lines, expected):
