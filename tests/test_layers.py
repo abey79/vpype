@@ -286,6 +286,23 @@ def test_lcopy_metadata():
     assert "test" not in doc.layers[3].metadata.items()
 
 
+@pytest.mark.parametrize("sources", ["1,2", "all"])
+def test_lcopy_metadata_dest_in_sources(sources):
+    doc = execute(
+        "line -l1 0 0 10 10 line -l2 20 20 30 30 propset -l1 test one propset -l2 test two "
+        f"lcopy {sources} 1"
+    )
+    assert len(doc.layers[1]) == 2
+    assert doc.layers[1].property("test") == "one"
+    assert doc.layers[2].property("test") == "two"
+
+
+def test_lcopy_to_itself():
+    doc = execute("line 0 0 10 10 propset -l1 test value lcopy 1 1")
+    assert len(doc.layers[1]) == 1
+    assert doc.layers[1].property("test") == "value"
+
+
 def test_lmove_metadata():
     doc = execute("line 0 0 10 10 propset -l1 test value lmove 1 2")
     assert 1 not in doc.layers

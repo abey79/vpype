@@ -62,6 +62,7 @@ content is not duplicated:
     src_lids = multiple_to_layer_ids(sources, document)
     dest_lid = single_to_layer_id(dest, document)
 
+    copy_metadata = len(src_lids) == 1 and prob is None and not no_prop
     if dest_lid in src_lids:
         src_lids.remove(dest_lid)
 
@@ -78,8 +79,7 @@ content is not duplicated:
         document.add(lc, dest_lid)
 
     # the destination layer isn't created if there is nothing to copy
-    copy_metadata = len(src_lids) == 1 and prob is None and not no_prop
-    if copy_metadata and document.exists(dest_lid):
+    if copy_metadata and src_lids and document.exists(dest_lid):
         document.layers[dest_lid].metadata.update(document.layers[src_lids[0]].metadata)
 
     return document
