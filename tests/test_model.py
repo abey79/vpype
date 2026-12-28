@@ -584,3 +584,13 @@ def test_line_collection_circle_crop(lines, expected):
     for line, expected_line in zip(lc, expected):
         assert len(line) == len(expected_line)
         assert np.allclose(line, expected_line, atol=1e-3)
+
+
+def test_line_collection_circle_crop_twice():
+    angles = np.linspace(0, 3, 100)
+    lc = LineCollection([[20 * np.exp(1j * a), 1 - 20 * np.exp(1j * a)] for a in angles])
+    lc.circle_crop(0, 0, 10)
+    length = lc.length()
+    lc.circle_crop(0, 0, 10)
+    assert len(lc) == 100
+    assert np.isclose(lc.length(), length)

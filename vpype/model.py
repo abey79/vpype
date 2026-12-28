@@ -63,12 +63,15 @@ def _crop_convex(line: np.ndarray, area: Polygon) -> list[np.ndarray]:
     for i in np.flatnonzero(shapely.intersects(area, segments)):
         start, stop = line[i], line[i + 1]
         if not covered[i]:
-            part = segments[i].intersection(area)
-            if not isinstance(part, LineString) or part.is_empty:
+            points = shapely.get_coordinates(segments[i].intersection(area))
+            points = points.view(dtype=complex).reshape(-1)
+            if len(points) == 0:
+                continue
+            # keep the points closest to each end: the intersection may have several parts
+            start = points[np.argmin(np.abs(points - start))]
+            stop = points[np.argmin(np.abs(points - stop))]
+            if start == stop:
                 continue  # the segment only touches the area
-            a, b = (complex(*part.coords[k]) for k in (0, -1))
-            # Shapely doesn't guarantee that the direction is preserved
-            start, stop = (a, b) if abs(a - start) <= abs(b - start) else (b, a)
 
         if result and result[-1][-1] == start == line[i]:
             result[-1].append(stop)
