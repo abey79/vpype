@@ -15,7 +15,7 @@ from xml.etree import ElementTree
 import numpy as np
 import pytest
 from click.testing import CliRunner
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageFilter
 
 import vpype as vp
 
@@ -109,6 +109,7 @@ REFERENCE_IMAGES_DIR = (
 
 MAX_RMS = 6.5  # over the whole image
 MAX_PIXEL_DIFF = 16  # in any channel (0-255), above which a pixel counts as bad
+MAX_BAD_PIXELS = 150
 
 
 def pytest_addoption(parser):
@@ -127,6 +128,15 @@ def pytest_addoption(parser):
 
 def _image_test_id(name: str) -> str:
     return name.replace("[", "-").replace("]", "-").replace("/", "_").rstrip("-")
+
+
+def _local_diff(image: Image.Image, other: Image.Image) -> np.ndarray:
+    """How far each pixel is from the range of the 3x3 pixels around it in the other image."""
+    pixels = np.asarray(image, dtype=np.int16)
+    low = np.asarray(other.filter(ImageFilter.MinFilter(3)), dtype=np.int16)
+    high = np.asarray(other.filter(ImageFilter.MaxFilter(3)), dtype=np.int16)
+    diff = np.maximum(low - pixels, pixels - high).clip(min=0)
+    return diff.max(axis=-1) if diff.ndim == 3 else diff
 
 
 def write_image_similarity_fail_report(
@@ -149,15 +159,18 @@ def assert_image_similarity(request) -> Callable:
     """Compare an image to a saved reference.
 
     The RMS over the whole image must be small, and at most `max_bad_pixels` pixels may differ
-    noticeably in any channel. The default allows for lines being rasterized slightly
-    differently across GPUs. Use 0 for small scenes made to catch local errors.
+    noticeably in any channel. Shifts by one pixel are ignored, as lines are rasterized
+    differently across GPUs. The default limit allows for what remains of these differences.
+    Use 0 for small scenes made to catch local errors.
 
     Use `--store-ref-images` to save reference images.
     """
     store_ref_image = request.config.getoption("--store-ref-images")
     test_id = _image_test_id(request.node.name)
 
-    def _assert_image_similarity(img: Image.Image, *, max_bad_pixels: int = 200) -> None:
+    def _assert_image_similarity(
+        img: Image.Image, *, max_bad_pixels: int = MAX_BAD_PIXELS
+    ) -> None:
         path = pathlib.Path(REFERENCE_IMAGES_DIR) / f"{test_id}.png"
         if store_ref_image:  # pragma: no cover
             img.save(path)
@@ -175,11 +188,9 @@ def assert_image_similarity(request) -> Callable:
                 write_image_similarity_fail_report(img, ref_img, test_id, message)
                 pytest.fail(message)
 
-            ref_img_arr = np.asarray(ref_img, dtype=np.float32)
-            img_arr = np.asarray(img, dtype=np.float32)
-            diff = np.abs(ref_img_arr - img_arr)
+            diff = np.asarray(ref_img, dtype=np.float32) - np.asarray(img, dtype=np.float32)
             rms = np.sqrt(np.mean(diff**2, dtype=np.float64))
-            pixel_diff = diff.max(axis=-1) if diff.ndim == 3 else diff
+            pixel_diff = np.maximum(_local_diff(img, ref_img), _local_diff(ref_img, img))
             bad_pixels = np.count_nonzero(pixel_diff > MAX_PIXEL_DIFF)
 
             if rms > MAX_RMS or bad_pixels > max_bad_pixels:

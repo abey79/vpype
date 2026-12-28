@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageChops
 
 import vpype as vp
 
@@ -54,6 +54,18 @@ def test_image_similarity_bad_pixel_limit(assert_image_similarity, white_image):
     assert_image_similarity(white_image.copy(), max_bad_pixels=200)
     with pytest.raises(pytest.fail.Exception, match="bad pixels: 200 "):
         assert_image_similarity(white_image, max_bad_pixels=199)
+
+
+def test_image_similarity_shifted_line(assert_image_similarity, white_image, tmp_path):
+    """A line may be off by one pixel, but not by more, nor be missing."""
+    blank = white_image.copy()
+    white_image.paste("lightgray", (50, 0, 51, 256))
+    white_image.save(tmp_path / "test_image_similarity_shifted_line.png")
+
+    assert_image_similarity(ImageChops.offset(white_image, 1, 0), max_bad_pixels=0)
+    for image in (ImageChops.offset(white_image, 2, 0), blank):
+        with pytest.raises(pytest.fail.Exception, match="bad pixels: "):
+            assert_image_similarity(image, max_bad_pixels=0)
 
 
 def test_image_similarity_rms(assert_image_similarity, white_image):
