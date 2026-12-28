@@ -613,6 +613,14 @@ def test_write_layer_label_help_example(runner, capsys):
     assert 'inkscape:label="Pen 3"' in capsys.readouterr().out
 
 
+def test_write_non_ascii_layer_name(tmp_path):
+    path = tmp_path / "output.svg"
+    vpype_cli.execute(f"line 0 0 10 10 name 'Größe 線' write '{path}'")
+
+    assert 'inkscape:label="Größe 線"' in path.read_text(encoding="utf-8")
+    assert vpype_cli.execute(f"read '{path}'").layers[1].property("vp_name") == "Größe 線"
+
+
 def test_write_set_date(capsys):
     vpype_cli.execute("line 0 0 10 10 write -f svg -")
     output = capsys.readouterr().out

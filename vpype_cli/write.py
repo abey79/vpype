@@ -127,7 +127,7 @@ Examples:
 
 
 @cli.command(group="Output", help=WRITE_HELP)  # type: ignore[arg-type]
-@click.argument("output", type=FileType("w"))
+@click.argument("output", type=FileType("w", encoding="utf-8"))
 @click.option(
     "-f",
     "--format",
