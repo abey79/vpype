@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 
 import click
+import numpy as np
 
 import vpype as vp
 
@@ -10,6 +11,13 @@ from .cli import cli
 from .decorators import generator
 
 __all__ = ("script",)
+
+
+def _as_complex(line):
+    """Convert a Nx2 array of real coordinates to complex, and return anything else as is."""
+    if isinstance(line, np.ndarray) and np.isrealobj(line) and line.shape[1:] == (2,):
+        return line[:, 0] + 1j * line[:, 1]
+    return line
 
 
 @cli.command(group="Input")
@@ -35,7 +43,10 @@ def script(file) -> vp.LineCollection:
             raise FileNotFoundError(f"file {file} not found")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)  # type: ignore
-        return vp.LineCollection(module.generate())  # type: ignore
+        lines = module.generate()  # type: ignore
+        if not hasattr(lines, "geom_type"):  # Shapely objects are not iterable
+            lines = [_as_complex(line) for line in lines]
+        return vp.LineCollection(lines)
     except Exception as exc:
         raise click.ClickException(
             f"the file path must point to a Python script containing a `generate()`"

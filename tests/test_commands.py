@@ -640,6 +640,29 @@ def test_layout_empty():
     assert doc.page_size == pytest.approx((10 * CM, 12 * CM))
 
 
+@pytest.mark.parametrize(
+    "lines",
+    [
+        "MultiLineString([[(0, 1), (10, 11), (20, 5)], [(1, 2), (3, 4)]])",
+        "[np.array([[0.0, 1.0], [10.0, 11.0], [20.0, 5.0]]), np.array([[1, 2], [3, 4]])]",
+        "[np.array([1j, 10 + 11j, 20 + 5j]), np.array([[1 + 2j], [3 + 4j]])]",
+        "[[1j, 10 + 11j, 20 + 5j], LineString([(1, 2), (3, 4)])]",
+        "vp.LineCollection([[1j, 10 + 11j, 20 + 5j], [1 + 2j, 3 + 4j]])",
+    ],
+)
+def test_script(tmp_path, lines):
+    path = tmp_path / "script.py"
+    path.write_text(
+        "import numpy as np\n"
+        "import vpype as vp\n"
+        "from shapely.geometry import LineString, MultiLineString\n"
+        f"def generate():\n    return {lines}\n"
+    )
+
+    doc = execute(f"script '{path}'")
+    assert doc.layers[1] == vp.LineCollection([[1j, 10 + 11j, 20 + 5j], [1 + 2j, 3 + 4j]])
+
+
 @pytest.mark.parametrize("font_name", vp.FONT_NAMES)
 @pytest.mark.parametrize("options", ["", "-j"])
 def test_text_command_wrap(font_name, options):
