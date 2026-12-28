@@ -3,8 +3,8 @@ from __future__ import annotations
 import shutil
 
 from PySide6.QtCore import QSettings
-from PySide6.QtGui import QAction, QPageSize
-from PySide6.QtWidgets import QApplication, QStatusBar
+from PySide6.QtGui import QAction, QColor, QPageSize, QPalette
+from PySide6.QtWidgets import QApplication, QLabel, QStatusBar, QToolBar, QToolButton
 
 import vpype as vp
 from vpype_viewer import UnitType
@@ -93,3 +93,50 @@ def test_viewer_page_size_status(tmp_path, monkeypatch):
 
     window.close()
     app.processEvents()
+
+
+def test_viewer_follows_theme_change(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication(["vpype", "-platform", "offscreen"])
+    monkeypatch.setattr(
+        viewer,
+        "QSettings",
+        lambda: QSettings(str(tmp_path / "viewer.ini"), QSettings.Format.IniFormat),
+    )
+    original_palette = app.palette()
+    light, dark = QPalette(QColor("#ececec")), QPalette(QColor("#323232"))
+    # `load_icon()` relies on this role
+    light.setColor(QPalette.ColorRole.Base, QColor("white"))
+    dark.setColor(QPalette.ColorRole.Base, QColor("black"))
+
+    try:
+        app.setPalette(light)
+        window = viewer.QtViewer()
+        side_widget = QLabel("side")
+        window.add_side_widget(side_widget)
+        window.show()
+        app.processEvents()
+
+        toolbar = window.findChild(QToolBar)
+        # skip the toolbar's internal extension button
+        buttons = [b for b in toolbar.findChildren(QToolButton) if b.text()]
+        assert len(buttons) == 3
+
+        def icon_images():
+            return [button.icon().pixmap(32, 32).toImage() for button in buttons]
+
+        light_icons = icon_images()
+
+        for palette in (dark, light):
+            app.setPalette(palette)
+            app.processEvents()
+
+            for widget in (window, toolbar, side_widget):
+                role = QPalette.ColorRole.Window
+                assert widget.palette().color(role) == palette.color(role)
+            for icon, light_icon in zip(icon_images(), light_icons, strict=True):
+                assert (icon == light_icon) == (palette is light)
+
+        window.close()
+    finally:
+        app.setPalette(original_palette)
+        app.processEvents()
