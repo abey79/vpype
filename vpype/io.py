@@ -301,6 +301,7 @@ def _flattened_paths_to_line_collection(
     simplify: bool,
     parallel: bool,
     metadata: dict[str, Any] | None = None,
+    keep_points: bool = False,
 ) -> LineCollection:
     """Convert a path list to a :class:`LineCollection`.
 
@@ -318,6 +319,9 @@ def _flattened_paths_to_line_collection(
         parallel: enable multiprocessing
         metadata: if provided, metadata to include in the returned
             :class:`vpype.LineCollection` instance
+        keep_points: if ``True``, preserve zero-length paths (e.g. ``M x y L x y`` or
+            ``M x y Z``) as two-point lines with identical ends ``[p, p]`` instead of
+            discarding them
 
     Returns:
         new :class:`LineCollection` instance containing the converted geometries and the
@@ -330,18 +334,28 @@ def _flattened_paths_to_line_collection(
 
         result = []
         point_stack = _ComplexStack()
+        has_draw_segment = False
+
+        def _flush_stack() -> None:
+            if len(point_stack) > 0:
+                if keep_points and has_draw_segment and len(point_stack) == 1:
+                    pt = point_stack.get()[0]
+                    point_stack.append(pt)
+                result.append(point_stack.get())
+
         for seg in path:
             # handle cases of zero radius Arc
             if isinstance(seg, svgelements.Arc) and (seg.rx == 0 or seg.ry == 0):
                 seg = svgelements.Line(start=seg.start, end=seg.end)
 
             if isinstance(seg, svgelements.Move):
-                if len(point_stack) > 0:
-                    result.append(point_stack.get())
-                    point_stack = _ComplexStack()
+                _flush_stack()
+                point_stack = _ComplexStack()
+                has_draw_segment = False
 
                 point_stack.append(complex(seg.end))
             elif isinstance(seg, svgelements.Line | svgelements.Close):
+                has_draw_segment = True
                 start = complex(seg.start)
                 end = complex(seg.end)
                 if not point_stack.ends_with(start):
@@ -349,6 +363,7 @@ def _flattened_paths_to_line_collection(
                 if end != start:
                     point_stack.append(end)
             elif isinstance(seg, svgelements.Polygon | svgelements.Polyline):
+                has_draw_segment = True
                 line = np.array(seg.points, dtype=float)
                 line = line.view(dtype=complex).reshape(len(line))
                 if point_stack.ends_with(line[0]):
@@ -356,6 +371,7 @@ def _flattened_paths_to_line_collection(
                 else:
                     point_stack.extend(line)
             else:
+                has_draw_segment = True
                 # This is a curved element that we approximate with small segments
                 step = max(2, int(math.ceil(seg.length() / quantization)))
                 line = seg.npoint(np.linspace(0, 1, step))
@@ -371,8 +387,7 @@ def _flattened_paths_to_line_collection(
                 else:
                     point_stack.extend(line)
 
-        if len(point_stack) > 0:
-            result.append(point_stack.get())
+        _flush_stack()
 
         return result
 
@@ -408,6 +423,8 @@ def read_svg(
     parallel: bool = False,
     default_width: float | None = None,
     default_height: float | None = None,
+    *,
+    keep_points: bool = False,
 ) -> tuple[LineCollection, float, float]:
     """Read an SVG file and return its content as a :class:`LineCollection` instance.
 
@@ -431,6 +448,8 @@ def read_svg(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
+        keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
+            ends ``[p, p]`` instead of discarding them
 
     Returns:
         tuple containing a :class:`LineCollection` with the imported geometries as well as the
@@ -440,7 +459,9 @@ def read_svg(
     # default width is for SVG with % width/height
     svg = svgelements.SVG.parse(file, width=default_width, height=default_height)
     paths, metadata = _extract_paths(svg, True)
-    lc = _flattened_paths_to_line_collection(paths, quantization, simplify, parallel, metadata)
+    lc = _flattened_paths_to_line_collection(
+        paths, quantization, simplify, parallel, metadata, keep_points=keep_points
+    )
 
     if crop:
         lc.crop(0, 0, svg.width, svg.height)
@@ -475,6 +496,8 @@ def read_multilayer_svg(
     parallel: bool = False,
     default_width: float | None = None,
     default_height: float | None = None,
+    *,
+    keep_points: bool = False,
 ) -> Document:
     """Read a multilayer SVG file and return its content as a :class:`Document` instance
     retaining the SVG's layer structure and its dimension.
@@ -513,6 +536,8 @@ def read_multilayer_svg(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
+        keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
+            ends ``[p, p]`` instead of discarding them
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
@@ -524,7 +549,9 @@ def read_multilayer_svg(
 
     # non-group top level elements are loaded in layer 1
     paths, metadata = _extract_paths(svg, False)
-    lc = _flattened_paths_to_line_collection(paths, quantization, simplify, parallel, metadata)
+    lc = _flattened_paths_to_line_collection(
+        paths, quantization, simplify, parallel, metadata, keep_points=keep_points
+    )
     if not lc.is_empty():
         document.add(lc, 1)
         document.layers[1].metadata = lc.metadata
@@ -558,7 +585,7 @@ def read_multilayer_svg(
 
         paths, metadata = _extract_paths(g, True)
         lc = _flattened_paths_to_line_collection(
-            paths, quantization, simplify, parallel, metadata
+            paths, quantization, simplify, parallel, metadata, keep_points=keep_points
         )
 
         if not lc.is_empty():
@@ -634,6 +661,8 @@ def read_svg_by_attributes(
     parallel: bool = False,
     default_width: float | None = None,
     default_height: float | None = None,
+    *,
+    keep_points: bool = False,
 ) -> Document:
     """Read an SVG file by sorting geometries by unique combination of provided attributes.
 
@@ -658,6 +687,8 @@ def read_svg_by_attributes(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
+        keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
+            ends ``[p, p]`` instead of discarding them
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
@@ -669,7 +700,7 @@ def read_svg_by_attributes(
 
     for paths, metadata in _extract_paths_by_attributes(svg, attributes):
         lc = _flattened_paths_to_line_collection(
-            paths, quantization, simplify, parallel, metadata
+            paths, quantization, simplify, parallel, metadata, keep_points=keep_points
         )
 
         if not lc.is_empty():

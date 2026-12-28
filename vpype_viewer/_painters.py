@@ -331,7 +331,7 @@ class LineCollectionPreviewPainter(Painter):
         reset_index = np.array([-1])
         start_index = 0
         for i, line in enumerate(lc):
-            if line[0] == line[-1]:  # closed path
+            if len(line) > 2 and line[0] == line[-1]:  # closed path
                 idx = np.arange(len(line) + 3) - 1
                 idx[0], idx[-2], idx[-1] = len(line) - 1, 0, 1
             else:
