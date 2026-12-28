@@ -225,8 +225,8 @@ def test_viewer_empty_layer(assert_image_similarity, render_kwargs):
     render_image(doc, (1024, 1024), **render_kwargs)
 
 
+# TODO(#929): the fixture is only used to skip this test on unsupported runners
 def test_viewer_preview_zero_length_line(assert_image_similarity):
-    # Note: assert_image_similarity added for automated exclusion on unsupported runner
     empty_doc = vp.Document(page_size=(100.0, 100.0))
     dot_doc = vp.Document(page_size=(100.0, 100.0))
     dot_doc.add(vp.LineCollection([[50 + 50j, 50 + 50j]]), 1)
@@ -256,12 +256,14 @@ def _render_transparent_preview(lines) -> np.ndarray:
     return np.asarray(img.convert("RGB"))
 
 
+# TODO(#929): the fixture is only used to skip this test on unsupported runners
 def test_viewer_preview_dot_opacity(assert_image_similarity):
     dot = _render_transparent_preview([[50 + 50j, 50 + 50j]])
     line = _render_transparent_preview([[20 + 50j, 80 + 50j]])
     assert dot[128, 128].tolist() == line[128, 128].tolist()
 
 
+# TODO(#929): the fixture is only used to skip this test on unsupported runners
 @pytest.mark.parametrize(
     "line",
     [
