@@ -45,8 +45,8 @@ __all__ = ["QtViewerWidget", "QtViewer", "show"]
 
 _DEBUG_ENABLED = "VPYPE_VIEWER_DEBUG" in os.environ
 
-# This must be set on the buttons and not on a parent widget: descendants of a widget with a
-# style sheet keep their old palette when the system theme changes.
+# A widget with a style sheet and its descendants may keep their old palette when the system
+# theme changes. So this is set on the buttons only, and again after each theme change.
 _TOOL_BUTTON_STYLE_SHEET = """
 QToolButton:pressed { background-color: rgba(0, 0, 0, 0.2); }
 QToolButton::menu-indicator { image: none; }
@@ -393,7 +393,6 @@ class QtViewer(QWidget):
         self._view_mode_btn.setMenu(view_mode_menu)
         self._view_mode_btn.setText("View")
         self._view_mode_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._view_mode_btn.setStyleSheet(_TOOL_BUTTON_STYLE_SHEET)
         self._toolbar.addWidget(self._view_mode_btn)
 
         # LAYER VISIBILITY
@@ -401,7 +400,6 @@ class QtViewer(QWidget):
         self._layer_visibility_btn.setText("Layer")
         self._layer_visibility_btn.setMenu(QMenu(self._layer_visibility_btn))
         self._layer_visibility_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._layer_visibility_btn.setStyleSheet(_TOOL_BUTTON_STYLE_SHEET)
         self._toolbar.addWidget(self._layer_visibility_btn)
 
         # FIT TO PAGE
@@ -409,9 +407,8 @@ class QtViewer(QWidget):
         self._fit_act.triggered.connect(  # type:ignore
             self._viewer_widget.engine.fit_to_viewport
         )
-        self._toolbar.widgetForAction(self._fit_act).setStyleSheet(_TOOL_BUTTON_STYLE_SHEET)
 
-        self._update_icons()
+        self._update_toolbar_theme()
 
         # RULER
         # TODO: not implemented yet
@@ -459,10 +456,17 @@ class QtViewer(QWidget):
 
         # sent when the system switches between light and dark mode
         if event.type() == QEvent.Type.PaletteChange:
-            self._update_icons()
+            self._update_toolbar_theme()
 
-    def _update_icons(self) -> None:
-        """Set the toolbar icons to the variants matching the current theme."""
+    def _update_toolbar_theme(self) -> None:
+        """Make the toolbar buttons match the current theme."""
+        for button in (
+            self._view_mode_btn,
+            self._layer_visibility_btn,
+            self._toolbar.widgetForAction(self._fit_act),
+        ):
+            button.setStyleSheet(_TOOL_BUTTON_STYLE_SHEET)
+
         self._view_mode_btn.setIcon(load_icon("eye-outline.svg"))
         self._layer_visibility_btn.setIcon(load_icon("layers-triple-outline.svg"))
         self._fit_act.setIcon(load_icon("fit-to-page-outline.svg"))

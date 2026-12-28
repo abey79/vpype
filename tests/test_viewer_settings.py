@@ -130,7 +130,7 @@ def test_viewer_follows_theme_change(tmp_path, monkeypatch):
             app.setPalette(palette)
             app.processEvents()
 
-            for widget in (window, toolbar, side_widget):
+            for widget in (window, toolbar, side_widget, *buttons):
                 role = QPalette.ColorRole.Window
                 assert widget.palette().color(role) == palette.color(role)
             for icon, light_icon in zip(icon_images(), light_icons, strict=True):
