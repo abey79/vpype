@@ -6,7 +6,7 @@ A release is prepared, tagged, and published from its own branch, which is then 
 
 ## 1. Prepare the release branch
 
-1. Check whether a newer Python version can be recommended: `uv run just check-python 3.X` (see [`AGENTS.md`](AGENTS.md#python-versions)). If so, do it in a separate PR first.
+1. Check whether a newer Python version can be recommended: `uv run just check-python 3.X` (see [`PYTHON_VERSIONS.md`](PYTHON_VERSIONS.md)). If so, do it in a separate PR first.
 2. Run `git fetch origin --tags`, then create the `release/X.Y.Z` branch from `origin/master`. For a patch release, create it from the tag of the release to fix, and cherry-pick the fixes (see [Fixes](#fixes)).
 3. Bump the version:
    - release candidate: `uv version --bump rc`

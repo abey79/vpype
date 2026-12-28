@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        # oldest supported and recommended versions only (see AGENTS.md)
+        # oldest supported and recommended versions only (see PYTHON_VERSIONS.md)
         python-version: ['3.12', '3.14']
         os: [ubuntu-latest, macos-latest, windows-latest]
     defaults:
