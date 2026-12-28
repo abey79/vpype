@@ -34,16 +34,6 @@ def config_manager():
     return vp.ConfigManager()
 
 
-@contextlib.contextmanager
-def set_current_directory(path: pathlib.Path):
-    origin = path.absolute()
-    try:
-        os.chdir(path)
-        yield
-    finally:
-        os.chdir(origin)
-
-
 @pytest.fixture(scope="session")
 def config_file_factory(tmpdir_factory):
     def _make_config_file(text: str) -> str:
