@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 import vpype as vp
+from vpype.text import _word_wrap
 from vpype_viewer import ImageRenderer, UnitType
 
 # noinspection SpellCheckingInspection
@@ -55,6 +56,17 @@ def test_text_block_indented_long_word():
     indented = vp.text_block("  wrapping", 10)
     assert indented.bounds()[1::2] == word.bounds()[1::2]
     assert indented.bounds()[0] > word.bounds()[0]
+
+
+@pytest.mark.parametrize(
+    ["text", "width", "expected"],
+    [
+        ("  about", 4, ["  about"]),  # "about" cannot be hyphenated
+        ("  wrapping", 7, ["  wrap-", "ping\n"]),
+    ],
+)
+def test_word_wrap_hyphenates_indented_word(text, width, expected):
+    assert _word_wrap(text, width, "en", len) == expected
 
 
 @pytest.mark.parametrize("font_name", ["timesg", "futural", "gothiceng"])

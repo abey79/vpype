@@ -159,13 +159,12 @@ def _word_wrap(
             result.append("\n")
             continue
 
-        fields = itertools.groupby(line, lambda c: c.isspace())
+        words = line.lstrip()
+        fields = itertools.groupby(words, lambda c: c.isspace())
         fields = ["".join(g) for _, g in fields]
-        if fields[0].isspace():  # keep the indentation with the first word
-            fields[:2] = ["".join(fields[:2])]
         if len(fields) % 2 == 1:
             fields.append("")
-        x = ""
+        x = line[: len(line) - len(words)]  # indentation
         for a, b in zip(fields[::2], fields[1::2]):
             w = measure_func(x + a)
             if w > width:
@@ -177,8 +176,9 @@ def _word_wrap(
                         x = ab + b
                         break
                 else:  # no fitting hyphenation
-                    if x == "":  # single word exceeds width
-                        result.append(a)
+                    if x.strip() == "":  # single word exceeds width
+                        result.append(x + a)
+                        x = ""
                         continue
                     else:
                         result.append(x)
