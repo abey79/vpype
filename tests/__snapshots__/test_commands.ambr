@@ -1511,8 +1511,8 @@
         --page-size 1024x768    # 1024px by 768px
         --page-size 13.5inx4cm  # 13.5in by 4cm
   
-    When a page size is provided, it will be rotated if the `--landscape` option
-    is used.
+    When a page size is provided, the `--landscape` option puts it in landscape
+    orientation.
   
     If the current page set has not been set (e.g. because the `read` command has
     not been used) and the `--page-size` is not provided, the SVG will have its

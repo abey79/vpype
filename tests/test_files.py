@@ -575,6 +575,16 @@ def test_write_dont_set_date(capsys):
     assert "<dc:date>" not in output
 
 
+@pytest.mark.parametrize("page_size", ["300x200", "200x300"])
+def test_write_landscape(capsys, page_size):
+    """`write --landscape` rotates the provided page size only if it is in portrait"""
+    vpype_cli.execute(f"line 0 0 10 10 write -p {page_size} --landscape -f svg -")
+    svg = io.StringIO(capsys.readouterr().out)
+    doc = vp.read_multilayer_svg(svg, quantization=0.1)
+
+    assert doc.page_size == pytest.approx((300, 200), abs=1e-3)
+
+
 @pytest.mark.parametrize("page_size_cmd", ["", "pagesize a4"])
 def test_write_page_size_tight(capsys, page_size_cmd):
     """`write --page-size tight` fits the SVG to the geometries, overriding the page size"""

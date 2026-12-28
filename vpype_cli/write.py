@@ -38,7 +38,7 @@ examples:
     --page-size 1024x768    # 1024px by 768px
     --page-size 13.5inx4cm  # 13.5in by 4cm
 
-When a page size is provided, it will be rotated if the `--landscape` option is used.
+When a page size is provided, the `--landscape` option puts it in landscape orientation.
 
 If the current page set has not been set (e.g. because the `read` command has not been used)
 and the `--page-size` is not provided, the SVG will have its bounds tightly fit to the
@@ -232,7 +232,7 @@ def write(
         page_size_px = None
         if page_size:
             page_size_px = vp.convert_page_size(state.substitute(page_size))
-            if landscape:
+            if landscape and page_size_px[0] < page_size_px[1]:
                 page_size_px = page_size_px[::-1]
 
         vp.write_svg(
