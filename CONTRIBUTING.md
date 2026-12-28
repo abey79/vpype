@@ -53,6 +53,28 @@ You can run tests with the following command:
 uv run pytest
 ```
 
+### Viewer snapshots
+
+Some tests compare images rendered by the viewer with references stored in `tests/data/baseline/`. GPUs render differently, so a plain `pytest` run renders these images but reports the tests as skipped. The comparison uses a software renderer, in a [Docker](https://www.docker.com) container:
+
+```bash
+uv run just snapshots
+```
+
+To add such a test, pass the image to the `assert_image_similarity` fixture. Then create its reference, look at it, and commit it:
+
+```bash
+uv run just snapshots --store-ref-images -k test_my_new_test
+```
+
+The same command updates the references that no longer match. Only do this if the change is intended.
+
+If you do not have Docker, open a pull request without the references. The `snapshots` CI job then fails (a maintainer may first have to approve the CI run), and its `snapshots` artifact contains the new and changed images. Save them with the following command, which requires the [GitHub CLI](https://cli.github.com). `RUN_ID` is the number in the URL of the CI run:
+
+```bash
+uv run just download-snapshots RUN_ID
+```
+
 
 ## Formatting and linting
 

@@ -29,7 +29,8 @@ To run the working tree, use `uv run vpype ...`. A bare `vpype` may be a separat
 ## Before opening a PR
 
 - Install all dependencies with `uv sync --all-extras --all-groups`, then run `uv run just lint` and `uv run just test`. If you could not run something, say what and why in the PR.
-- Set `QT_QPA_PLATFORM=offscreen` and `MPLBACKEND=Agg` when running the tests, so that they do not open windows. If the viewer tests cannot render on your machine (CI only runs them on macOS), use `uv run pytest -m "not requires_gl"`.
+- Set `QT_QPA_PLATFORM=offscreen` and `MPLBACKEND=Agg` when running the tests, so that they do not open windows. If the viewer tests cannot render on your machine, use `uv run pytest -m "not requires_gl"`.
+- If the change affects the viewer or its tests, run `uv run just snapshots` (requires Docker). `just test` renders the snapshot tests but skips the comparison. See "Viewer snapshots" in `CONTRIBUTING.md` to create references, with or without Docker.
 - For a bug fix, add a regression test and check that it fails without the fix.
 - For geometry changes, test the exact resulting coordinates, not only counts or sizes. Cover the relevant edge cases: empty layers, zero-length lines (dots), closed paths, repeated points, points exactly on a boundary, and combinations with the command's other options.
 - If you change a command's help, update its snapshot with `uv run pytest tests/test_commands.py --snapshot-update`, and check that no other snapshot changed.

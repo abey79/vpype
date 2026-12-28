@@ -23,11 +23,7 @@ from vpype_viewer._painters import (
     LineCollectionPreviewPainter,
 )
 
-from .conftest import MAX_BAD_PIXELS
 from .utils import TEST_FILE_DIRECTORY
-
-# ruler ticks and labels vary more across GPUs than the rest (up to about 350 pixels)
-RULER_MAX_BAD_PIXELS = 500
 
 RENDER_KWARGS = [
     pytest.param({"view_mode": ViewMode.OUTLINE}, id="outline"),
@@ -203,12 +199,7 @@ def test_viewer(assert_image_similarity, file, render_kwargs):
     doc = vp.read_multilayer_svg(str(TEST_FILE_DIRECTORY / file), 0.4)
     doc.clear_layer_metadata()
 
-    assert_image_similarity(
-        render_image(doc, (1024, 1024), **render_kwargs),
-        max_bad_pixels=RULER_MAX_BAD_PIXELS
-        if render_kwargs.get("show_ruler")
-        else MAX_BAD_PIXELS,
-    )
+    assert_image_similarity(render_image(doc, (1024, 1024), **render_kwargs))
 
 
 @pytest.mark.requires_gl
@@ -224,12 +215,7 @@ def test_viewer(assert_image_similarity, file, render_kwargs):
 def test_viewer_with_metadata(assert_image_similarity, file, render_kwargs):
     doc = vp.read_multilayer_svg(str(TEST_FILE_DIRECTORY / file), 0.4)
 
-    assert_image_similarity(
-        render_image(doc, (1024, 1024), **render_kwargs),
-        max_bad_pixels=RULER_MAX_BAD_PIXELS
-        if render_kwargs.get("show_ruler")
-        else MAX_BAD_PIXELS,
-    )
+    assert_image_similarity(render_image(doc, (1024, 1024), **render_kwargs))
 
 
 @pytest.mark.requires_gl
@@ -306,7 +292,7 @@ def test_viewer_preview_no_dot_within_line(line):
     ],
 )
 def test_viewer_preview_stroke(assert_image_similarity, line):
-    assert_image_similarity(_render_transparent_preview([line]), max_bad_pixels=0)
+    assert_image_similarity(_render_transparent_preview([line]))
 
 
 @pytest.mark.requires_gl

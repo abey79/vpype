@@ -6,7 +6,9 @@ import hashlib
 import os
 import pathlib
 import random
+import shutil
 import string
+import traceback
 from collections.abc import Callable
 from typing import Protocol
 from xml.dom import minidom
@@ -15,7 +17,7 @@ from xml.etree import ElementTree
 import numpy as np
 import pytest
 from click.testing import CliRunner
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops
 
 import vpype as vp
 
@@ -107,16 +109,22 @@ REFERENCE_IMAGES_DIR = (
     os.path.dirname(__file__) + os.path.sep + "data" + os.path.sep + "baseline"
 )
 
-MAX_RMS = 6.5  # over the whole image
-MAX_PIXEL_DIFF = 16  # in any channel (0-255), above which a pixel counts as bad
-MAX_BAD_PIXELS = 150
+# In any channel (0-255). Mesa's output varies by up to 6 between x86-64 and arm64.
+MAX_PIXEL_DIFF = 8
 
 
 def pytest_addoption(parser):
     parser.addoption(
+        "--snapshots",
+        action="store_true",
+        help="Only run the tests using assert_image_similarity(), and compare their images to "
+        "the references. Requires Mesa's software renderer: use `just snapshots`.",
+    )
+
+    parser.addoption(
         "--store-ref-images",
         action="store_true",
-        help="Write reference image for assert_image_similarity().",
+        help="Write the reference images that are missing or do not match (with --snapshots).",
     )
 
     parser.addoption(
@@ -126,82 +134,126 @@ def pytest_addoption(parser):
     )
 
 
+def pytest_configure(config):
+    if not config.getoption("--snapshots"):
+        if config.getoption("--store-ref-images"):
+            raise pytest.UsageError(
+                "--store-ref-images requires --snapshots: "
+                "use `just snapshots --store-ref-images`"
+            )
+        return
+
+    try:
+        import glcontext
+        import moderngl
+
+        # EGL needs no display. Also, releasing an X11 context (when an earlier renderer is
+        # garbage collected) deactivates the current one.
+        glcontext.default_backend = lambda: glcontext.get_backend_by_name("egl")
+        context = moderngl.create_context(standalone=True)
+        renderer = context.info["GL_RENDERER"]
+        context.release()
+    except Exception as exc:
+        raise pytest.UsageError(
+            f"--snapshots cannot create an EGL context ({exc}): use `just snapshots`"
+        ) from exc
+    if "llvmpipe" not in renderer:
+        raise pytest.UsageError(
+            f"--snapshots requires Mesa's llvmpipe, not {renderer}: use `just snapshots`"
+        )
+
+    # images from an earlier run may be outdated
+    shutil.rmtree(pathlib.Path.cwd() / "test_report_img_sim", ignore_errors=True)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    # The traceback of a skipped test keeps its renderer alive until some later garbage
+    # collection. Releasing an OpenGL context deactivates the current one on some platforms,
+    # which would make an unrelated test fail.
+    if report.skipped and call.excinfo and "requires_gl" in item.keywords:
+        traceback.clear_frames(call.excinfo.tb)
+    return report
+
+
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("--snapshots"):
+        selected = [item for item in items if "assert_image_similarity" in item.fixturenames]
+        config.hook.pytest_deselected(items=[item for item in items if item not in selected])
+        items[:] = selected
+
+
 def _image_test_id(name: str) -> str:
     return name.replace("[", "-").replace("]", "-").replace("/", "_").rstrip("-")
 
 
-def _local_diff(image: Image.Image, other: Image.Image) -> np.ndarray:
-    """How far each pixel is from the range of the 3x3 pixels around it in the other image."""
-    pixels = np.asarray(image, dtype=np.int16)
-    low = np.asarray(other.filter(ImageFilter.MinFilter(3)), dtype=np.int16)
-    high = np.asarray(other.filter(ImageFilter.MaxFilter(3)), dtype=np.int16)
-    diff = np.maximum(low - pixels, pixels - high).clip(min=0)
-    return diff.max(axis=-1) if diff.ndim == 3 else diff
-
-
 def write_image_similarity_fail_report(
-    image: Image.Image, reference_image: Image.Image, test_id: str, message: str
+    image: Image.Image, reference_image: Image.Image | None, test_id: str, message: str
 ) -> None:
-    report_dir = pathlib.Path.cwd() / "test_report_img_sim" / test_id
-    report_dir.mkdir(parents=True, exist_ok=True)
+    report_dir = pathlib.Path.cwd() / "test_report_img_sim"
 
-    image.save(str(report_dir / "test_image.png"))
-    reference_image.save(str(report_dir / "reference_image.png"))
-    if image.size == reference_image.size:
-        diff_img = ImageChops.difference(image, reference_image)
-        diff_img.save(str(report_dir / "difference_image.png"))
-    with open(str(report_dir / "report.txt"), "w") as fp:
-        fp.write(f"Test ID: {test_id}\n{message}\n")
+    # can be copied as is to the reference directory
+    (report_dir / "baseline").mkdir(parents=True, exist_ok=True)
+    image.save(report_dir / "baseline" / f"{test_id}.png")
+
+    test_dir = report_dir / test_id
+    test_dir.mkdir(exist_ok=True)
+    image.save(test_dir / "test_image.png")
+    if reference_image is not None:
+        reference_image.save(test_dir / "reference_image.png")
+        if image.size == reference_image.size:
+            diff_img = ImageChops.difference(image, reference_image)
+            diff_img.save(test_dir / "difference_image.png")
+    (test_dir / "report.txt").write_text(f"Test ID: {test_id}\n{message}\n")
+
+
+def _image_mismatch(img: Image.Image, ref_img: Image.Image | None) -> str | None:
+    """Describe how an image differs from its reference, if it does."""
+    if ref_img is None:
+        return "reference image not found"
+    if img.size != ref_img.size:
+        return f"image size mismatch: actual {img.size}, expected {ref_img.size}"
+
+    diff = np.asarray(ImageChops.difference(img, ref_img)).max(axis=-1)
+    if diff.max() <= MAX_PIXEL_DIFF:
+        return None
+    row, column = np.unravel_index(diff.argmax(), diff.shape)
+    return (
+        f"{np.count_nonzero(diff > MAX_PIXEL_DIFF)} pixels differ by more than "
+        f"{MAX_PIXEL_DIFF}, by up to {diff.max()} at (x={column}, y={row})"
+    )
 
 
 @pytest.fixture
 def assert_image_similarity(request) -> Callable:
-    """Compare an image to a saved reference.
+    """Compare an image to a saved reference, which every pixel must match (nearly) exactly.
 
-    The RMS over the whole image must be small, and at most `max_bad_pixels` pixels may differ
-    noticeably in any channel. Shifts by one pixel are ignored, as lines are rasterized
-    differently across GPUs. The default limit allows for what remains of these differences.
-    Use 0 for small scenes made to catch local errors.
+    GPUs render differently, so this only happens with `--snapshots`, which requires a software
+    renderer. Otherwise, the test is skipped once it has rendered its image.
 
-    Use `--store-ref-images` to save reference images.
+    Use `just snapshots` to compare the images, and `just snapshots --store-ref-images` to save
+    the references that are missing or do not match.
     """
-    store_ref_image = request.config.getoption("--store-ref-images")
     test_id = _image_test_id(request.node.name)
 
-    def _assert_image_similarity(
-        img: Image.Image, *, max_bad_pixels: int = MAX_BAD_PIXELS
-    ) -> None:
+    def _assert_image_similarity(img: Image.Image) -> None:
+        if not request.config.getoption("--snapshots"):
+            pytest.skip("image rendered but not compared: use `just snapshots`")
+
         path = pathlib.Path(REFERENCE_IMAGES_DIR) / f"{test_id}.png"
-        if store_ref_image:  # pragma: no cover
+        img = img.convert("RGB")
+        ref_img = Image.open(path).convert("RGB") if path.exists() else None
+        mismatch = _image_mismatch(img, ref_img)
+        if mismatch is None:
+            return
+
+        if request.config.getoption("--store-ref-images"):
             img.save(path)
-            pytest.skip("storing reference images")
+            pytest.skip(f"stored {path.name} ({mismatch})")
 
-        try:
-            ref_img = Image.open(path)
-        except FileNotFoundError:
-            pytest.fail(f"reference image {path} not found")
-
-        with ref_img:
-            img = img.convert(ref_img.mode)
-            if img.size != ref_img.size:
-                message = f"image size mismatch: actual {img.size}, expected {ref_img.size}"
-                write_image_similarity_fail_report(img, ref_img, test_id, message)
-                pytest.fail(message)
-
-            diff = np.asarray(ref_img, dtype=np.float32) - np.asarray(img, dtype=np.float32)
-            rms = np.sqrt(np.mean(diff**2, dtype=np.float64))
-            pixel_diff = np.maximum(_local_diff(img, ref_img), _local_diff(ref_img, img))
-            bad_pixels = np.count_nonzero(pixel_diff > MAX_PIXEL_DIFF)
-
-            if rms > MAX_RMS or bad_pixels > max_bad_pixels:
-                row, column = np.unravel_index(pixel_diff.argmax(), pixel_diff.shape)
-                message = (
-                    f"image similarity test failed: rms: {rms:.4f} (limit {MAX_RMS}), "
-                    f"bad pixels: {bad_pixels} (>{MAX_PIXEL_DIFF}, limit {max_bad_pixels}), "
-                    f"max pixel diff: {pixel_diff[row, column]:.0f} at (x={column}, y={row})"
-                )
-                write_image_similarity_fail_report(img, ref_img, test_id, message)
-                pytest.fail(message)
+        write_image_similarity_fail_report(img, ref_img, test_id, mismatch)
+        pytest.fail(f"{path.name}: {mismatch}")
 
     return _assert_image_similarity
 
