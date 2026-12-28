@@ -113,6 +113,7 @@ def test_viewer_follows_theme_change(tmp_path, monkeypatch):
         window = viewer.QtViewer()
         side_widget = QLabel("side")
         window.add_side_widget(side_widget)
+        window._viewer_widget.hide()  # OpenGL may not be available
         window.show()
         app.processEvents()
 
