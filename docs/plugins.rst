@@ -127,7 +127,7 @@ A plug-in command is a Python function with a decorator which defines its type. 
   import vpype_cli
 
 
-  @click.command()
+  @vpype_cli.cli.command(group="Plugins")
   @click.option(
       "-a",
       "--amplitude",
@@ -143,9 +143,6 @@ A plug-in command is a Python function with a decorator which defines its type. 
           dx, dy = np.random.uniform(-amplitude, amplitude, (2, len(line)))
           new_lines.append(line + dx + 1j * dy)
       return new_lines
-
-
-  wobble.help_group = "Plugins"
 
 Lines are one-dimensional arrays of complex numbers, whose real and imaginary parts are the X and Y coordinates in :ref:`CSS pixels <fundamentals_units>`. :class:`vpype_cli.LengthType` converts lengths such as ``0.5mm`` to this unit. :meth:`LineCollection.clone` creates an empty collection with the same metadata, such as the layer's color and pen width.
 
@@ -169,11 +166,7 @@ Check the :ref:`API reference <api>` for more information.
 Sharing your plug-in
 --------------------
 
-Users can install your plug-in directly from GitHub, along with *vpype*::
-
-  $ uv tool install --python 3.14 "vpype[all]" --with git+https://github.com/USER/vpype-wobble
-
-As explained in :ref:`install_plugins`, plug-ins which are not listed are removed.
+Users can install your plug-in directly from GitHub: there is no need to publish it on PyPI. See :ref:`install_plugins` for the command.
 
 To make your plug-in easier to find, add it to the `list <https://github.com/abey79/vpype#plug-ins>`_ in *vpype*'s README with a pull request.
 

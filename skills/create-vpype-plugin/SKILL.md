@@ -20,7 +20,7 @@ Check that a plug-in is needed:
 
 If something suitable exists, tell the user before going further.
 
-Then settle what the command does, its name, and its main options. Ask only about what you cannot reasonably decide yourself. The command must not have the name of a built-in command, which it would replace.
+Then settle what the command does, its name, and its main options. If the project will be on GitHub, also settle the repository's owner (user or organization) and name, as they are written in the project's files. Ask only about what you cannot reasonably decide yourself. The command must not have the name of a built-in command, which it would replace.
 
 ## 2. Generate the project
 
@@ -35,7 +35,7 @@ uvx cookiecutter gh:abey79/cookiecutter-vpype-plugin --no-input \
     author_github_id="janedoe"
 ```
 
-Name the project `vpype-SOMETHING`, unless the user prefers otherwise. Add `publish_to_pypi=yes` only if the user wants to publish on PyPI: plug-ins can be installed directly from GitHub.
+Name the project `vpype-SOMETHING`, unless the user prefers otherwise. `author_github_id` is the owner of the repository. Values must fit on one line, without double quotes or backslashes. Add `publish_to_pypi=yes` only if the user wants to publish on PyPI: plug-ins can be installed directly from GitHub.
 
 Check that the untouched project works, and commit it, so that your own changes are easy to review:
 
@@ -57,21 +57,26 @@ Replace the example command and its tests with the real ones. Update `README.md`
 Before going further:
 
 - `uv run just check` passes. Fix the cause of failures instead of disabling checks.
-- The command works in a real pipeline, e.g. `uv run vpype random -n 20 -a 10cm 10cm wobble write output.svg`.
-- You have looked at the result, by rendering the SVG to an image. Passing tests do not show that a drawing looks right.
+- The command works in a real pipeline, e.g. `uv run vpype random -n 20 -a 10cm 10cm wobble layout a5 write output/result.svg` (create `output/` first, it is ignored by git).
+- You have looked at the result, by rendering the SVG to an image as explained in `AGENTS.md`. Passing tests do not show that a drawing looks right.
 - Nothing is left of the example command.
 
 Then commit.
 
 ## 4. Publish on GitHub
 
-Ask the user to confirm the repository's owner, name, and visibility, unless they already specified them. Then:
+Ask the user to confirm the repository's owner, name, and visibility, unless they already specified them. If the owner or name changed since step 2, update the URLs in the project. Then, with `--public` or `--private`:
 
 ```bash
-gh repo create OWNER/vpype-wobble --public --source . --push --description "Add a hand-drawn wobble to lines"
+gh repo create OWNER/vpype-wobble --VISIBILITY --source . --push --description "Add a hand-drawn wobble to lines"
 ```
 
-Wait for the CI to complete with `gh run watch`, and fix failures.
+Wait for the CI to complete, and fix failures:
+
+```bash
+gh run list --limit 1 --json databaseId --jq '.[0].databaseId'  # retry if empty
+gh run watch RUN_ID --exit-status
+```
 
 Never publish to PyPI or push a version tag without the user's explicit go-ahead: a release cannot be undone.
 
