@@ -119,6 +119,7 @@ def test_write_is_idempotent(runner, path, tmp_path):  # pragma: no cover
         ('<circle cx="500" cy="500" r="40" opacity="0.5"/>', 1),
         ('<circle cx="500" cy="500" r="40" opacity="invalid"/>', 1),
         ('<circle cx="500" cy="500" r="40" stroke="none" fill="none"/>', 1),
+        ('<text x="500" y="500">Hello</text><circle cx="500" cy="500" r="40"/>', 1),
         ('<circle cx="500" cy="500" r="40" fill="none"/>', 1),
     ],
 )

@@ -123,12 +123,10 @@ def _is_hidden(elem: svgelements.SVGElement) -> bool:
     Elements without any stroke or fill (e.g. ``fill="none"`` alone) are not considered as
     transparent: such SVGs are commonly used to describe geometries regardless of their look.
     """
-    if not hasattr(elem, "values"):
-        return False
+    if not isinstance(elem, svgelements.Shape):
+        return False  # groups and unsupported elements are not converted anyway
     if elem.values.get("visibility", "") in ("hidden", "collapse"):
         return True
-    if not isinstance(elem, svgelements.Shape):
-        return False
 
     try:
         if float(str(elem.values.get("opacity", 1)).rstrip("%")) <= 0:
