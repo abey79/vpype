@@ -162,6 +162,113 @@ def test_read_with_viewbox(tmp_path):
     assert np.all(np.isclose(lc[0], np.array([0, 100 + 100j])))
 
 
+@pytest.mark.parametrize("mode", ["", "--single-layer", "--attr stroke"])
+def test_read_ppi(tmp_path, mode):
+    path = _write_svg_file(
+        tmp_path,
+        '<svg width="72px" height="1in">'
+        '<line x1="6.35mm" y1="18" x2="108" y2="18" stroke="red" stroke-width="1.5"/>'
+        "</svg>",
+    )
+
+    # At 72 ppi this page is a square. Crop at its right edge, not at the 72 px mark.
+    doc = vpype_cli.execute(f"read {mode} --ppi 72 '{path}'")
+    assert doc.page_size == pytest.approx((96, 96))
+    assert doc[1][0] == pytest.approx([24 + 24j, 96 + 24j])
+    assert doc[1].property(vp.METADATA_FIELD_PEN_WIDTH) == pytest.approx(2)
+
+
+@pytest.mark.parametrize("ppi", [72, 144])
+@pytest.mark.parametrize(
+    "page",
+    [
+        'width="72px" height="72px"',
+        'width="72px" height="72px" viewBox="0 0 72 72"',
+        'width="1in" height="1in" viewBox="0 0 72 72"',
+        'width="1in" height="1in" viewBox="0 0 96 96"',
+    ],
+)
+def test_read_ppi_non_scaling_stroke(ppi, page):
+    svg = io.StringIO(
+        f"<svg {page}>"
+        '<path d="M9 18H54" stroke="red" stroke-width="1mm" '
+        'vector-effect="non-scaling-stroke"/>'
+        "</svg>"
+    )
+    lines, _, _ = vp.read_svg(svg, quantization=0.1, ppi=ppi)
+    assert lines.property(vp.METADATA_FIELD_PEN_WIDTH) == pytest.approx(
+        vp.convert_length("1mm")
+    )
+
+
+def test_read_ppi_css_translation():
+    svg = io.StringIO(
+        '<svg width="72px" height="72px">'
+        '<path d="M0 18H36" style="transform:translate(0.125in, 0px)"/>'
+        "</svg>"
+    )
+    lines, _, _ = vp.read_svg(svg, quantization=0.1, ppi=72)
+    assert lines[0] == pytest.approx([12 + 24j, 60 + 24j])
+
+
+def test_read_ppi_display_size(tmp_path):
+    path = _write_svg_file(
+        tmp_path,
+        '<svg viewBox="0 0 72 144"><path d="M0 0L72 144"/></svg>',
+    )
+
+    doc = vpype_cli.execute(f"read --ppi 72 --display-size 1inx2in '{path}'")
+    assert doc.page_size == pytest.approx((96, 192))
+    assert doc[1][0] == pytest.approx([0, 96 + 192j])
+
+
+def test_read_ppi_preserve_aspect_ratio():
+    svg = io.StringIO(
+        '<svg width="7.2e1px" height="72px" viewBox="0 0 72 36" '
+        'preserveAspectRatio="xMaxYMax meet"><path d="M0 0L72 36"/></svg>'
+    )
+    lines, width, height = vp.read_svg(svg, quantization=0.1, ppi=72)
+    assert (width, height) == pytest.approx((96, 96))
+    assert lines[0] == pytest.approx([48j, 96 + 96j])
+
+
+@pytest.mark.parametrize("ppi", ["0", "-1", "inf", "nan"])
+def test_read_invalid_ppi(runner, ppi):
+    result = runner.invoke(cli, ["read", "--ppi", ppi, "-"], input="<svg/>")
+    assert result.exit_code == 2
+    assert "positive finite" in result.output
+
+
+@pytest.mark.parametrize(
+    "svg",
+    [
+        '<svg width="72pt" height="6pc"><path d="M0 0L72 72"/></svg>',
+        '<svg><line x1="1e-1PC " y1="0" x2="24" y2="12"/></svg>',
+        '<svg><path style="stroke-width:1Pt" d="M0 0L72 72"/></svg>',
+        '<svg width="2.54E1MM" height="72px"/>',
+        '<svg><path style="transform:translate(9pt, 0px)" d="M0 18H36"/></svg>',
+        '<svg><g transform="translate(2, 7.5e-1PC)"><path d="M0 18H36"/></g></svg>',
+        '<svg><path style="transform:translate(12.7Q,0px)" d="M0 9H18"/></svg>',
+        '<svg><path style="transform:translate(12.7q,0px)" d="M0 9H18"/></svg>',
+        '<svg><path vector-effect="non-scaling-stroke" stroke-width="1%" d="M0 9H18"/></svg>',
+    ],
+)
+def test_read_ppi_unsupported_lengths(runner, svg):
+    assert runner.invoke(cli, ["read", "-"], input=svg).exit_code == 0
+    result = runner.invoke(cli, ["read", "--ppi", "72", "-"], input=svg)
+    assert result.exit_code == 2
+    assert "mm, cm or in" in result.output
+
+
+def test_read_preserves_unrelated_reader_error(monkeypatch):
+    def fail(*args, **kwargs):
+        raise ValueError("unrelated reader error")
+
+    monkeypatch.setattr(vp, "read_multilayer_svg", fail)
+    with pytest.raises(ValueError, match="unrelated reader error"):
+        vpype_cli.execute("read -")
+
+
 def test_read_stdin(runner):
     svg = """<?xml version="1.0"?>
     <svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg"

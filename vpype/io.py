@@ -424,6 +424,69 @@ def _get_source(file: str | TextIO) -> pathlib.Path | None:
     return None
 
 
+# The parser's unit list spells quarter-millimetres as "Q", but CSS units ignore case.
+_TRANSFORM_PARAMETER_RE = re.compile(svgelements.REGEX_TRANSFORM_PARAMETER.pattern, re.I)
+
+
+class SVGResolutionError(ValueError):
+    """The SVG cannot be imported at the requested pixel density."""
+
+
+def _parse_svg(
+    file: str | TextIO, default_width: float | None, default_height: float | None, ppi: float
+) -> svgelements.SVG:
+    if ppi == UNITS["in"]:
+        return svgelements.SVG.parse(file, width=default_width, height=default_height)
+    if not math.isfinite(ppi) or ppi <= 0:
+        raise SVGResolutionError("ppi must be a positive finite number.")
+
+    # Resolve lengths in source pixels, then map geometry to vpype pixels before
+    # quantization and cropping. The transform does not resize the viewport itself.
+    scale = UNITS["in"] / ppi
+    svg = svgelements.SVG.parse(
+        file,
+        ppi=ppi,
+        width=default_width / scale if default_width is not None else None,
+        height=default_height / scale if default_height is not None else None,
+        transform=f"scale({scale})",
+    )
+
+    # svgelements resolves pt and pc at 96 ppi and treats unknown units as pixels.
+    # Check the original lengths so these cannot silently resize a drawing.
+    lengths = "width height x y x1 x2 y1 y2 cx cy r rx ry stroke-width".split()
+    for elem in svg.elements():
+        values = elem.values
+        units = [svgelements.Length(values[key]).units for key in lengths if key in values]
+        # Matrix.parse also resolves lengths inside transforms, including CSS translations.
+        transform = values.get("transform", "")
+        units.extend(unit.lower() for _, unit in _TRANSFORM_PARAMETER_RE.findall(transform))
+        for unit in units:
+            if (
+                unit
+                and unit.lower() in ("pt", "pc", "q", "mm", "cm", "in")
+                and unit not in ("mm", "cm", "in")
+            ):
+                raise SVGResolutionError(
+                    f"Convert {unit} lengths to mm, cm or in before changing ppi."
+                )
+
+        # A non-scaling stroke is measured in the viewport. Resolve its declared
+        # width once, independently of the viewBox and local transforms.
+        if (
+            isinstance(elem, svgelements.Shape)
+            and "stroke-width" in values
+            and "non-scaling-stroke" in values.get("vector-effect", "")
+        ):
+            width = svgelements.Length(values["stroke-width"]).value(ppi=ppi)
+            if isinstance(width, svgelements.Length):
+                raise SVGResolutionError("Use px, mm, cm or in for non-scaling stroke widths.")
+            elem.stroke_width = width * scale
+
+    svg.width *= scale
+    svg.height *= scale
+    return svg
+
+
 def read_svg(
     file: str | TextIO,
     quantization: float,
@@ -434,6 +497,7 @@ def read_svg(
     default_height: float | None = None,
     *,
     keep_points: bool = False,
+    ppi: float = UNITS["in"],
 ) -> tuple[LineCollection, float, float]:
     """Read an SVG file and return its content as a :class:`LineCollection` instance.
 
@@ -459,14 +523,15 @@ def read_svg(
             provided
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
+        ppi: source pixels per inch (default: 96). Use 96 for lengths in pt or pc.
+            Returned coordinates are always at 96 ppi.
 
     Returns:
         tuple containing a :class:`LineCollection` with the imported geometries as well as the
         width and height of the SVG
     """
 
-    # default width is for SVG with % width/height
-    svg = svgelements.SVG.parse(file, width=default_width, height=default_height)
+    svg = _parse_svg(file, default_width, default_height, ppi)
     paths, metadata = _extract_paths(svg, True)
     lc = _flattened_paths_to_line_collection(
         paths, quantization, simplify, parallel, metadata, keep_points=keep_points
@@ -507,6 +572,7 @@ def read_multilayer_svg(
     default_height: float | None = None,
     *,
     keep_points: bool = False,
+    ppi: float = UNITS["in"],
 ) -> Document:
     """Read a multilayer SVG file and return its content as a :class:`Document` instance
     retaining the SVG's layer structure and its dimension.
@@ -547,13 +613,15 @@ def read_multilayer_svg(
             provided
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
+        ppi: source pixels per inch (default: 96). Use 96 for lengths in pt or pc.
+            Returned coordinates are always at 96 ppi.
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
          dimensions
     """
 
-    svg = svgelements.SVG.parse(file, width=default_width, height=default_height)
+    svg = _parse_svg(file, default_width, default_height, ppi)
     document = Document(metadata=_extract_metadata_from_element(svg, False))
 
     # non-group top level elements are loaded in layer 1
@@ -672,6 +740,7 @@ def read_svg_by_attributes(
     default_height: float | None = None,
     *,
     keep_points: bool = False,
+    ppi: float = UNITS["in"],
 ) -> Document:
     """Read an SVG file by sorting geometries by unique combination of provided attributes.
 
@@ -698,13 +767,15 @@ def read_svg_by_attributes(
             provided
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
+        ppi: source pixels per inch (default: 96). Use 96 for lengths in pt or pc.
+            Returned coordinates are always at 96 ppi.
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
          dimensions
     """
 
-    svg = svgelements.SVG.parse(file, width=default_width, height=default_height)
+    svg = _parse_svg(file, default_width, default_height, ppi)
     document = Document(metadata=_extract_metadata_from_element(svg, False))
 
     for paths, metadata in _extract_paths_by_attributes(svg, attributes):

@@ -1047,7 +1047,10 @@
     are assumed to be set to 100%). In these cases, vpype attempts to use the
     `viewBox` attribute to determine the page size, or revert to a 1000x1000px
     default. The options `--display-size FORMAT` and `--display-landscape` can be
-    used to specify a different format in such instances.
+    used to specify a different format in such instances. For an SVG exported at
+    72 pixels per inch, use `--ppi 72` so that 72 px measures one inch. This does
+    not change the units of `--display-size` or `--quantization`. Leave the
+    density at 96 for lengths in points (pt) or picas (pc).
   
     When importing the SVG, the `read` commands attempts to extract the SVG
     attributes that are common to all paths within a layer. The "stroke", "stroke-
@@ -1106,6 +1109,7 @@
     -dl, --display-landscape      Use landscape orientation for display size.
     --keep-points                 Keep zero-length paths (points) instead of
                                   discarding them.
+    --ppi NUMBER                  Source pixels per inch (default: 96).
     --help                        Show this message and exit.
   
   '''
