@@ -10,6 +10,16 @@ update-deps:
 test *args='':
   uv run pytest {{args}}
 
+# compare the viewer images with their references, using a software renderer in Docker (--store-ref-images saves the new and changed ones)
+[positional-arguments]
+snapshots *args='':
+  docker build --tag vpype-snapshots --file tests/Dockerfile .
+  docker run --rm --user "$(id -u):$(id -g)" --volume "{{justfile_directory()}}:/src" vpype-snapshots --snapshots -rs "$@"
+
+# save the new and changed viewer references from a failed CI run, as an alternative to Docker (requires the GitHub CLI)
+download-snapshots run_id:
+  dir=$(mktemp -d) && gh run download {{run_id}} --repo abey79/vpype --name snapshots --dir "$dir" && cp "$dir"/*.png tests/data/baseline/
+
 # fix lint errors where possible and format the code (ruff)
 format:
   uv run ruff check --fix --output-format=full vpype vpype_cli vpype_viewer tests

@@ -69,6 +69,7 @@ def test_word_wrap_hyphenates_indented_word(text, width, expected):
     assert _word_wrap(text, width, "en", len) == expected
 
 
+@pytest.mark.requires_gl
 @pytest.mark.parametrize("font_name", ["timesg", "futural", "gothiceng"])
 @pytest.mark.parametrize(
     ["align", "line_spacing", "justify"],
