@@ -132,6 +132,9 @@ of appearance.
     lines, polylines, polygons). Other elements such as text and bitmap images are discarded,
     and so is all formatting.
 
+    Hidden and fully transparent elements are discarded as well. Elements with neither stroke
+    nor fill are kept.
+
     All curved primitives (e.g. bezier path, ellipses, etc.) are linearized and approximated by
     polylines. The quantization length controls the maximum length of individual segments.
 

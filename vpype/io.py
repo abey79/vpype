@@ -11,7 +11,7 @@ import math
 import pathlib
 import re
 from collections.abc import Iterable, Iterator
-from typing import Any, TextIO, Union, cast
+from typing import Any, Literal, TextIO, Union, cast
 from xml.etree import ElementTree
 
 import click
@@ -98,22 +98,49 @@ _PathListType = list[_PathType]
 _NAMESPACED_PROPERTY_RE = re.compile(r"{([-a-zA-Z0-9@:%._+~#=/]+)}([a-zA-Z_][a-zA-Z0-9\-_.]*)")
 
 
-def _stroke_color(elem: svgelements.Shape) -> Color | None:
-    """Returns the stroke color, or None if the stroke is unspecified or ``none``.
+def _paint_color(elem: svgelements.Shape, paint: Literal["stroke", "fill"]) -> Color | None:
+    """Returns the stroke or fill color, or None if it is unspecified or ``none``.
 
     This includes CSS syntaxes unsupported by svgelements.
     """
-    if elem.stroke is None or elem.stroke.value is None:
+    svg_color = getattr(elem, paint)
+    if svg_color is None or svg_color.value is None:
         return None
 
-    value = elem.values.get("stroke")
+    value = elem.values.get(paint)
     css_rgba = _parse_css_color(value) if isinstance(value, str) else None
     if css_rgba is None:
-        return Color(elem.stroke)
+        return Color(svg_color)
 
     # as svgelements does for other syntaxes, `stroke-opacity` replaces the color's own alpha
-    alpha = elem.stroke.alpha if "stroke-opacity" in elem.values else css_rgba[3]
+    alpha = svg_color.alpha if f"{paint}-opacity" in elem.values else css_rgba[3]
     return Color(*css_rgba[:3], alpha)
+
+
+def _is_hidden(elem: svgelements.SVGElement) -> bool:
+    """Returns True if the element is hidden or fully transparent.
+
+    Elements without any stroke or fill (e.g. ``fill="none"`` alone) are not considered as
+    transparent: such SVGs are commonly used to describe geometries regardless of their look.
+    """
+    if not hasattr(elem, "values"):
+        return False
+    if elem.values.get("visibility", "") in ("hidden", "collapse"):
+        return True
+    if not isinstance(elem, svgelements.Shape):
+        return False
+
+    try:
+        if float(str(elem.values.get("opacity", 1)).rstrip("%")) <= 0:
+            return True
+    except ValueError:
+        pass  # invalid values are ignored
+
+    colors = [_paint_color(elem, "stroke")]
+    if not isinstance(elem, svgelements.SimpleLine):  # lines have no interior to fill
+        colors.append(_paint_color(elem, "fill"))
+    alphas = [color.alpha for color in colors if color is not None]
+    return len(alphas) > 0 and max(alphas) == 0
 
 
 def _extract_metadata_from_element(
@@ -142,7 +169,7 @@ def _extract_metadata_from_element(
     if layer_system_props:
         # These are only set when specified by the SVG, so that the defaults for unspecified
         # values are left to whatever displays or writes the document.
-        color = _stroke_color(elem)
+        color = _paint_color(elem, "stroke")
         if color is not None:
             metadata[METADATA_FIELD_COLOR] = color
         # `elem.stroke_width` falls back to 1px when unspecified
@@ -231,10 +258,7 @@ def _extract_paths(
     paths = []
     metadata: dict[str, Any] | None = None
     for elem in everything:
-        if hasattr(elem, "values") and elem.values.get("visibility", "") in (
-            "hidden",
-            "collapse",
-        ):
+        if _is_hidden(elem):
             continue
 
         path = _element_to_paths(elem)
@@ -273,10 +297,7 @@ def _extract_paths_by_attributes(
     results: dict[tuple, _LayerDesc] = collections.defaultdict(lambda: _LayerDesc())
 
     for elem in group.select():
-        if hasattr(elem, "values") and elem.values.get("visibility", "") in (
-            "hidden",
-            "collapse",
-        ):
+        if _is_hidden(elem):
             continue
 
         key = tuple(elem.values.get(attr, None) for attr in attributes)
