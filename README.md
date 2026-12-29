@@ -290,6 +290,8 @@ and much more.
  
  ## Plug-ins
  
+ To create your own, possibly with the help of a coding agent, see the [documentation](https://vpype.readthedocs.io/en/latest/plugins.html#how).
+ 
  Here is a list of known vpype plug-ins (please make a pull request if yours is missing):
  
  - [vsketch](https://github.com/abey79/vsketch): *vsketch* is complete framework for plotter generative artists implemented using *vpype*'s API
