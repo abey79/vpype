@@ -447,11 +447,20 @@ def test_read_color_only_when_specified(tmp_path, attribs, expected):
     assert lc.metadata.get(vp.METADATA_FIELD_COLOR) == expected
 
 
-def test_read_keep_points(tmp_path):
+@pytest.mark.parametrize(
+    "dot",
+    [
+        '<path d="M26.5,28.5H26.5V28.5"/>',
+        '<polyline points="26.5,28.5 26.5,28.5"/>',
+        '<polygon points="26.5,28.5 26.5,28.5 26.5,28.5"/>',
+        '<path d="M26.5,28.5 Q26.5,28.5 26.5,28.5"/>',
+    ],
+)
+def test_read_keep_points(tmp_path, dot):
     path = _write_svg_file(
         tmp_path,
         '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
-        '<path d="M26.5,28.5H26.5V28.5" fill="none" stroke="black" stroke-width="1"/>'
+        f'<g fill="none" stroke="black" stroke-width="1">{dot}</g>'
         '<path d="M10,10 M20,20" fill="none" stroke="black" stroke-width="1"/>'
         "</svg>",
     )
@@ -461,14 +470,14 @@ def test_read_keep_points(tmp_path):
 
     lc_keep, _, _ = vp.read_svg(path, quantization=0.1, crop=False, keep_points=True)
     assert len(lc_keep) == 1
-    assert np.allclose(lc_keep[0], [26.5 + 28.5j, 26.5 + 28.5j])
+    assert np.array_equal(lc_keep[0], [26.5 + 28.5j, 26.5 + 28.5j])
 
     doc_default = vp.read_multilayer_svg(path, quantization=0.1, crop=False)
     assert doc_default.is_empty()
 
     doc_keep = vp.read_multilayer_svg(path, quantization=0.1, crop=False, keep_points=True)
     assert len(doc_keep.layers[1]) == 1
-    assert np.allclose(doc_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+    assert np.array_equal(doc_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
 
     doc_attr_default = vp.read_svg_by_attributes(
         path, attributes=["stroke"], quantization=0.1, crop=False
@@ -479,22 +488,42 @@ def test_read_keep_points(tmp_path):
         path, attributes=["stroke"], quantization=0.1, crop=False, keep_points=True
     )
     assert len(doc_attr_keep.layers[1]) == 1
-    assert np.allclose(doc_attr_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+    assert np.array_equal(doc_attr_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
 
     cli_default = vpype_cli.execute(f"read --no-crop '{path}'")
     assert cli_default.is_empty()
 
     cli_keep = vpype_cli.execute(f"read --keep-points --no-crop '{path}'")
     assert len(cli_keep.layers[1]) == 1
-    assert np.allclose(cli_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+    assert np.array_equal(cli_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
 
     cli_single = vpype_cli.execute(f"read --single-layer --keep-points --no-crop '{path}'")
     assert len(cli_single.layers[1]) == 1
-    assert np.allclose(cli_single.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+    assert np.array_equal(cli_single.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
 
     cli_attr = vpype_cli.execute(f"read --attr stroke --keep-points --no-crop '{path}'")
     assert len(cli_attr.layers[1]) == 1
-    assert np.allclose(cli_attr.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+    assert np.array_equal(cli_attr.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+
+@pytest.mark.parametrize("keep_points", [False, True])
+@pytest.mark.parametrize("simplify", [False, True])
+@pytest.mark.parametrize(
+    "path_data",
+    ["M10,10 C10.15,10 10,10.15 10,10", "M10,10 C10.2,10 10.2,10 10,10"],
+)
+def test_read_small_closed_curve(tmp_path, path_data, simplify, keep_points):
+    """Closed curves smaller than the quantization are not zero-length paths."""
+    path = _write_svg_file(
+        tmp_path,
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
+        f'<path d="{path_data}"/></svg>',
+    )
+    lc, _, _ = vp.read_svg(
+        path, quantization=0.4, simplify=simplify, crop=False, keep_points=keep_points
+    )
+    assert len(lc) == 1
+    assert np.array_equal(lc[0], [10 + 10j, 10 + 10j])
 
 
 def test_read_layer_assumes_single_layer(caplog):

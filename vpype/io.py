@@ -335,13 +335,19 @@ def _flattened_paths_to_line_collection(
         result = []
         point_stack = _ComplexStack()
         has_draw_segment = False
+        has_curve_length = False
 
         def _flush_stack() -> None:
-            if len(point_stack) > 0:
-                if keep_points and has_draw_segment and len(point_stack) == 1:
-                    pt = point_stack.get()[0]
-                    point_stack.append(pt)
-                result.append(point_stack.get())
+            if not has_draw_segment or not point_stack:
+                return
+
+            points = point_stack.get()
+            # small closed curves may be flattened to a single location, but are not dots
+            if not has_curve_length and np.all(points == points[0]):
+                if keep_points:
+                    result.append(np.repeat(points[0], 2))
+            else:
+                result.append(points)
 
         for seg in path:
             # handle cases of zero radius Arc
@@ -352,6 +358,7 @@ def _flattened_paths_to_line_collection(
                 _flush_stack()
                 point_stack = _ComplexStack()
                 has_draw_segment = False
+                has_curve_length = False
 
                 point_stack.append(complex(seg.end))
             elif isinstance(seg, svgelements.Line | svgelements.Close):
@@ -373,7 +380,9 @@ def _flattened_paths_to_line_collection(
             else:
                 has_draw_segment = True
                 # This is a curved element that we approximate with small segments
-                step = max(2, int(math.ceil(seg.length() / quantization)))
+                length = seg.length()
+                has_curve_length = has_curve_length or length > 0
+                step = max(2, int(math.ceil(length / quantization)))
                 line = seg.npoint(np.linspace(0, 1, step))
 
                 if simplify:
