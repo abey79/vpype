@@ -57,7 +57,7 @@ Replace the example command and its tests with the real ones. Update `README.md`
 Before going further:
 
 - `uv run just check` passes. Fix the cause of failures instead of disabling checks.
-- The command works in a real pipeline, e.g. `uv run vpype random -n 20 -a 10cm 10cm wobble layout a5 write output/result.svg` (create `output/` first, it is ignored by git).
+- The command works in a real pipeline, e.g. `uv run vpype circle 5cm 5cm 4cm wobble layout a5 write output/result.svg` (create `output/` first, it is ignored by git).
 - You have looked at the result, by rendering the SVG to an image as explained in `AGENTS.md`. Passing tests do not show that a drawing looks right.
 - Nothing is left of the example command.
 

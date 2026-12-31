@@ -146,6 +146,10 @@ A plug-in command is a Python function with a decorator which defines its type. 
 
 Lines are one-dimensional arrays of complex numbers, whose real and imaginary parts are the X and Y coordinates in :ref:`CSS pixels <fundamentals_units>`. :class:`vpype_cli.LengthType` converts lengths such as ``0.5mm`` to this unit. :meth:`LineCollection.clone` creates an empty collection with the same metadata, such as the layer's color and pen width.
 
+This command only moves existing points, so a straight line, which has just two, remains straight. Use :ref:`cmd_interpolate` first to add intermediate points::
+
+  $ uv run vpype line 0 0 10cm 0 interpolate -m 2mm wobble show
+
 The available command types are:
 
 * :func:`@vpype_cli.generator <vpype_cli.generator>`: creates new geometries, returned as a :class:`LineCollection` (see :ref:`fundamentals_generators`)
