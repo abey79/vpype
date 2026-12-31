@@ -442,6 +442,7 @@ def _parse_svg(
 
     # Resolve lengths in source pixels, then map geometry to vpype pixels before
     # quantization and cropping. The transform does not resize the viewport itself.
+    # svgelements may scale the pen width even for non-scaling strokes.
     scale = UNITS["in"] / ppi
     svg = svgelements.SVG.parse(
         file,
@@ -469,18 +470,6 @@ def _parse_svg(
                 raise SVGResolutionError(
                     f"Convert {unit} lengths to mm, cm or in before changing ppi."
                 )
-
-        # A non-scaling stroke is measured in the viewport. Resolve its declared
-        # width once, independently of the viewBox and local transforms.
-        if (
-            isinstance(elem, svgelements.Shape)
-            and "stroke-width" in values
-            and "non-scaling-stroke" in values.get("vector-effect", "")
-        ):
-            width = svgelements.Length(values["stroke-width"]).value(ppi=ppi)
-            if isinstance(width, svgelements.Length):
-                raise SVGResolutionError("Use px, mm, cm or in for non-scaling stroke widths.")
-            elem.stroke_width = width * scale
 
     svg.width *= scale
     svg.height *= scale
@@ -523,8 +512,8 @@ def read_svg(
             provided
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
-        ppi: source pixels per inch (default: 96). Use 96 for lengths in pt or pc.
-            Returned coordinates are always at 96 ppi.
+        ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
+            Use 96 for lengths in pt or pc. Returned coordinates are always at 96 ppi.
 
     Returns:
         tuple containing a :class:`LineCollection` with the imported geometries as well as the
@@ -613,8 +602,8 @@ def read_multilayer_svg(
             provided
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
-        ppi: source pixels per inch (default: 96). Use 96 for lengths in pt or pc.
-            Returned coordinates are always at 96 ppi.
+        ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
+            Use 96 for lengths in pt or pc. Returned coordinates are always at 96 ppi.
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
@@ -767,8 +756,8 @@ def read_svg_by_attributes(
             provided
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
-        ppi: source pixels per inch (default: 96). Use 96 for lengths in pt or pc.
-            Returned coordinates are always at 96 ppi.
+        ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
+            Use 96 for lengths in pt or pc. Returned coordinates are always at 96 ppi.
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG

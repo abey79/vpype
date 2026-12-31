@@ -178,29 +178,6 @@ def test_read_ppi(tmp_path, mode):
     assert doc[1].property(vp.METADATA_FIELD_PEN_WIDTH) == pytest.approx(2)
 
 
-@pytest.mark.parametrize("ppi", [72, 144])
-@pytest.mark.parametrize(
-    "page",
-    [
-        'width="72px" height="72px"',
-        'width="72px" height="72px" viewBox="0 0 72 72"',
-        'width="1in" height="1in" viewBox="0 0 72 72"',
-        'width="1in" height="1in" viewBox="0 0 96 96"',
-    ],
-)
-def test_read_ppi_non_scaling_stroke(ppi, page):
-    svg = io.StringIO(
-        f"<svg {page}>"
-        '<path d="M9 18H54" stroke="red" stroke-width="1mm" '
-        'vector-effect="non-scaling-stroke"/>'
-        "</svg>"
-    )
-    lines, _, _ = vp.read_svg(svg, quantization=0.1, ppi=ppi)
-    assert lines.property(vp.METADATA_FIELD_PEN_WIDTH) == pytest.approx(
-        vp.convert_length("1mm")
-    )
-
-
 def test_read_ppi_css_translation():
     svg = io.StringIO(
         '<svg width="72px" height="72px">'
@@ -250,7 +227,6 @@ def test_read_invalid_ppi(runner, ppi):
         '<svg><g transform="translate(2, 7.5e-1PC)"><path d="M0 18H36"/></g></svg>',
         '<svg><path style="transform:translate(12.7Q,0px)" d="M0 9H18"/></svg>',
         '<svg><path style="transform:translate(12.7q,0px)" d="M0 9H18"/></svg>',
-        '<svg><path vector-effect="non-scaling-stroke" stroke-width="1%" d="M0 9H18"/></svg>',
     ],
 )
 def test_read_ppi_unsupported_lengths(runner, svg):

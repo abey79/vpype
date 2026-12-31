@@ -87,7 +87,7 @@ __all__ = ("read",)
     "--ppi",
     type=FloatType(),
     default=vp.UNITS["in"],
-    help="Source pixels per inch (default: 96).",
+    help="Source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.",
 )
 @global_processor
 def read(
@@ -165,9 +165,9 @@ of appearance.
     these cases, vpype attempts to use the `viewBox` attribute to determine the page size, or
     revert to a 1000x1000px default. The options `--display-size FORMAT` and
     `--display-landscape` can be used to specify a different format in such instances.
-    For an SVG exported at 72 pixels per inch, use `--ppi 72` so that 72 px measures one
-    inch. This does not change the units of `--display-size` or `--quantization`. Leave
-    the density at 96 for lengths in points (pt) or picas (pc).
+    For an Adobe Illustrator SVG exported at 72 ppi, use `--ppi 72` so that 72 px measures
+    one inch. This does not change the units of `--display-size` or `--quantization`.
+    Leave the density at 96 for lengths in points (pt) or picas (pc).
 
     When importing the SVG, the `read` commands attempts to extract the SVG attributes that
     are common to all paths within a layer. The "stroke", "stroke-width" and "inkscape:label"
