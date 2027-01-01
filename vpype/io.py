@@ -112,7 +112,8 @@ def _paint_color(elem: svgelements.Shape, paint: Literal["stroke", "fill"]) -> C
     if css_rgba is None:
         return Color(svg_color)
 
-    # as svgelements does for other syntaxes, `stroke-opacity` replaces the color's own alpha
+    # as svgelements does for other syntaxes, `stroke-opacity` and `fill-opacity` replace the
+    # color's own alpha
     alpha = svg_color.alpha if f"{paint}-opacity" in elem.values else css_rgba[3]
     return Color(*css_rgba[:3], alpha)
 
@@ -122,6 +123,9 @@ def _is_hidden(elem: svgelements.SVGElement) -> bool:
 
     Elements without any stroke or fill (e.g. ``fill="none"`` alone) are not considered as
     transparent: such SVGs are commonly used to describe geometries regardless of their look.
+
+    The opacity of a group is ignored if an enclosed element sets its own, as svgelements
+    treats it as inherited.
     """
     if not isinstance(elem, svgelements.Shape):
         return False  # groups and unsupported elements are not converted anyway
