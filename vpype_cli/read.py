@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import pathlib
 import sys
 
@@ -10,7 +11,7 @@ import vpype as vp
 
 from .cli import cli
 from .decorators import global_processor
-from .types import LayerType, LengthType, PageSizeType, PathType, single_to_layer_id
+from .types import FloatType, LayerType, LengthType, PageSizeType, PathType, single_to_layer_id
 
 __all__ = ("read",)
 
@@ -82,6 +83,12 @@ __all__ = ("read",)
     default=False,
     help="Keep zero-length paths (points) instead of discarding them.",
 )
+@click.option(
+    "--ppi",
+    type=FloatType(),
+    default=vp.UNITS["in"],
+    help="Source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.",
+)
 @global_processor
 def read(
     document: vp.Document,
@@ -97,6 +104,7 @@ def read(
     display_size: tuple[float, float] | None,
     display_landscape: bool,
     keep_points: bool,
+    ppi: float,
 ) -> vp.Document:
     """Extract geometries from an SVG file.
 
@@ -161,6 +169,10 @@ of appearance.
     revert to a 1000x1000px default. The options `--display-size FORMAT` and
     `--display-landscape` can be used to specify a different format in such instances.
 
+    SVGs are normally drawn at 96 pixels per inch, but some software uses another density, most
+    notably Adobe Illustrator with 72. Use `--ppi 72` to import such files at the correct size.
+    Lengths in points (pt) or picas (pc) are not supported with this option.
+
     When importing the SVG, the `read` commands attempts to extract the SVG attributes that
     are common to all paths within a layer. The "stroke", "stroke-width" and "inkscape:label"
     attributes are used to set the layer color, pen width and, respectively, name. The other
@@ -199,6 +211,9 @@ of appearance.
             vpype read --no-crop input_file.svg [...]
     """
 
+    if not 0 < ppi < math.inf:
+        raise click.BadParameter("must be a positive finite number", param_hint="--ppi")
+
     default_width = default_height = None
     if display_size is not None:
         default_width, default_height = display_size
@@ -233,6 +248,7 @@ of appearance.
             default_width=default_width,
             default_height=default_height,
             keep_points=keep_points,
+            ppi=ppi,
         )
 
         document.add(lc, single_to_layer_id(layer, document), with_metadata=True)
@@ -252,6 +268,7 @@ of appearance.
                 default_width=default_width,
                 default_height=default_height,
                 keep_points=keep_points,
+                ppi=ppi,
             )
         else:
             doc = vp.read_svg_by_attributes(
@@ -264,6 +281,7 @@ of appearance.
                 default_width=default_width,
                 default_height=default_height,
                 keep_points=keep_points,
+                ppi=ppi,
             )
         document.extend(doc)
 

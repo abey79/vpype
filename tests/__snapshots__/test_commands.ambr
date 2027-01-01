@@ -1052,6 +1052,11 @@
     default. The options `--display-size FORMAT` and `--display-landscape` can be
     used to specify a different format in such instances.
   
+    SVGs are normally drawn at 96 pixels per inch, but some software uses another
+    density, most notably Adobe Illustrator with 72. Use `--ppi 72` to import such
+    files at the correct size. Lengths in points (pt) or picas (pc) are not
+    supported with this option.
+  
     When importing the SVG, the `read` commands attempts to extract the SVG
     attributes that are common to all paths within a layer. The "stroke", "stroke-
     width" and "inkscape:label" attributes are used to set the layer color, pen
@@ -1109,6 +1114,8 @@
     -dl, --display-landscape      Use landscape orientation for display size.
     --keep-points                 Keep zero-length paths (points) instead of
                                   discarding them.
+    --ppi NUMBER                  Source pixels per inch (default: 96), e.g. 72
+                                  for Adobe Illustrator.
     --help                        Show this message and exit.
   
   '''

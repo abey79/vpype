@@ -447,6 +447,32 @@ def _get_source(file: str | TextIO | BinaryIO) -> pathlib.Path | None:
     return None
 
 
+def _parse_svg(
+    file: str | TextIO | BinaryIO,
+    default_width: float | None,
+    default_height: float | None,
+    ppi: float,
+) -> svgelements.SVG:
+    """Parse an SVG drawn at ``ppi`` pixels per inch, and scale it to vpype's 96 ppi.
+
+    Limitations of svgelements when ``ppi`` is not 96: lengths in pt and pc have the wrong
+    size, and so may the pen width of non-scaling strokes.
+    """
+    scale = UNITS["in"] / ppi
+    svg = svgelements.SVG.parse(
+        file,
+        ppi=ppi,
+        # default size is for SVG with % width/height
+        width=default_width / scale if default_width is not None else None,
+        height=default_height / scale if default_height is not None else None,
+        transform=f"scale({scale})" if scale != 1 else None,
+    )
+    # the transform applies to the geometries, but not to the page size
+    svg.width *= scale
+    svg.height *= scale
+    return svg
+
+
 def read_svg(
     file: str | TextIO | BinaryIO,
     quantization: float,
@@ -457,6 +483,7 @@ def read_svg(
     default_height: float | None = None,
     *,
     keep_points: bool = False,
+    ppi: float = UNITS["in"],
 ) -> tuple[LineCollection, float, float]:
     """Read an SVG file and return its content as a :class:`LineCollection` instance.
 
@@ -482,14 +509,16 @@ def read_svg(
             provided
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
+        ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
+            Lengths in pt or pc are only supported at 96 ppi. Returned coordinates are
+            always at 96 ppi.
 
     Returns:
         tuple containing a :class:`LineCollection` with the imported geometries as well as the
         width and height of the SVG
     """
 
-    # default width is for SVG with % width/height
-    svg = svgelements.SVG.parse(file, width=default_width, height=default_height)
+    svg = _parse_svg(file, default_width, default_height, ppi)
     paths, metadata = _extract_paths(svg, True)
     lc = _flattened_paths_to_line_collection(
         paths, quantization, simplify, parallel, metadata, keep_points=keep_points
@@ -530,6 +559,7 @@ def read_multilayer_svg(
     default_height: float | None = None,
     *,
     keep_points: bool = False,
+    ppi: float = UNITS["in"],
 ) -> Document:
     """Read a multilayer SVG file and return its content as a :class:`Document` instance
     retaining the SVG's layer structure and its dimension.
@@ -570,13 +600,16 @@ def read_multilayer_svg(
             provided
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
+        ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
+            Lengths in pt or pc are only supported at 96 ppi. Returned coordinates are
+            always at 96 ppi.
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
          dimensions
     """
 
-    svg = svgelements.SVG.parse(file, width=default_width, height=default_height)
+    svg = _parse_svg(file, default_width, default_height, ppi)
     document = Document(metadata=_extract_metadata_from_element(svg, False))
 
     # non-group top level elements are loaded in layer 1
@@ -695,6 +728,7 @@ def read_svg_by_attributes(
     default_height: float | None = None,
     *,
     keep_points: bool = False,
+    ppi: float = UNITS["in"],
 ) -> Document:
     """Read an SVG file by sorting geometries by unique combination of provided attributes.
 
@@ -721,13 +755,16 @@ def read_svg_by_attributes(
             provided
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
+        ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
+            Lengths in pt or pc are only supported at 96 ppi. Returned coordinates are
+            always at 96 ppi.
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
          dimensions
     """
 
-    svg = svgelements.SVG.parse(file, width=default_width, height=default_height)
+    svg = _parse_svg(file, default_width, default_height, ppi)
     document = Document(metadata=_extract_metadata_from_element(svg, False))
 
     for paths, metadata in _extract_paths_by_attributes(svg, attributes):

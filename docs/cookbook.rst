@@ -58,6 +58,26 @@ Multiple attributes can even be provided::
 
 In this case, a layer will be created for each unique combination of color and stroke width.
 
+.. _faq_illustrator:
+
+Using SVGs from Adobe Illustrator
+---------------------------------
+
+SVGs made with Adobe Illustrator are often imported at 75% of their original size. This is because Illustrator draws them at 72 pixels per inch, whereas *vpype* assumes 96 pixels per inch, as specified by the CSS standard. Use the :option:`--ppi <read --ppi>` option of the :ref:`cmd_read` command to import them at the correct size::
+
+  $ vpype read --ppi 72 input.svg [...] write output.svg
+
+The option is only needed for the original file, not for the SVG written by *vpype*.
+
+To check the result, compare the page size printed by the :ref:`cmd_stat` command with the size of the artboard in Illustrator::
+
+  $ vpype read --ppi 72 input.svg stat
+
+There are some limitations when using a value other than 96:
+
+* Lengths in points (``pt``) or picas (``pc``) are not supported and have the wrong size. If the ``width`` and ``height`` of the ``<svg>`` tag use these units, try without ``--ppi`` first: the size is often already correct.
+* The pen width may be wrong for strokes with the ``non-scaling-stroke`` effect. Use the :ref:`cmd_penwidth` command to set it.
+
 .. _faq_files_to_layer:
 
 Merge multiple SVGs into a multilayer file

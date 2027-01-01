@@ -187,6 +187,68 @@ def test_read_with_viewbox(tmp_path):
     assert np.all(np.isclose(lc[0], np.array([0, 100 + 100j])))
 
 
+@pytest.mark.parametrize("mode", ["", "--single-layer", "--attr stroke"])
+def test_read_ppi(tmp_path, mode):
+    path = _write_svg_file(
+        tmp_path,
+        '<svg width="72px" height="1in">'
+        '<line x1="6.35mm" y1="18" x2="108" y2="18" stroke="red" stroke-width="1.5"/>'
+        "</svg>",
+    )
+
+    # At 72 ppi this page is a square. Crop at its right edge, not at the 72 px mark.
+    doc = vpype_cli.execute(f"read {mode} --ppi 72 '{path}'")
+    assert doc.page_size == pytest.approx((96, 96))
+    assert doc[1][0] == pytest.approx([24 + 24j, 96 + 24j])
+    assert doc[1].property(vp.METADATA_FIELD_PEN_WIDTH) == pytest.approx(2)
+
+
+def test_read_ppi_viewbox_only():
+    """Illustrator may leave out the width and height."""
+    svg = io.StringIO('<svg viewBox="0 0 72 144"><path d="M0 0L36 72"/></svg>')
+    lines, width, height = vp.read_svg(svg, quantization=0.1, ppi=72)
+    assert (width, height) == pytest.approx((96, 192))
+    assert lines[0] == pytest.approx([0, 48 + 96j])
+
+
+def test_read_ppi_css_translation():
+    svg = io.StringIO(
+        '<svg width="72px" height="72px">'
+        '<path d="M0 18H36" style="transform:translate(0.125in, 0px)"/>'
+        "</svg>"
+    )
+    lines, _, _ = vp.read_svg(svg, quantization=0.1, ppi=72)
+    assert lines[0] == pytest.approx([12 + 24j, 60 + 24j])
+
+
+def test_read_ppi_display_size(tmp_path):
+    path = _write_svg_file(
+        tmp_path,
+        '<svg viewBox="0 0 72 144"><path d="M0 0L72 144"/></svg>',
+    )
+
+    doc = vpype_cli.execute(f"read --ppi 72 --display-size 1inx2in '{path}'")
+    assert doc.page_size == pytest.approx((96, 192))
+    assert doc[1][0] == pytest.approx([0, 96 + 192j])
+
+
+def test_read_ppi_preserve_aspect_ratio():
+    svg = io.StringIO(
+        '<svg width="7.2e1px" height="72px" viewBox="0 0 72 36" '
+        'preserveAspectRatio="xMaxYMax meet"><path d="M0 0L72 36"/></svg>'
+    )
+    lines, width, height = vp.read_svg(svg, quantization=0.1, ppi=72)
+    assert (width, height) == pytest.approx((96, 96))
+    assert lines[0] == pytest.approx([48j, 96 + 96j])
+
+
+@pytest.mark.parametrize("ppi", ["0", "-1", "inf", "nan"])
+def test_read_invalid_ppi(runner, ppi):
+    result = runner.invoke(cli, ["read", "--ppi", ppi, "-"], input="<svg/>")
+    assert result.exit_code == 2
+    assert "positive finite" in result.output
+
+
 def test_read_stdin(runner):
     svg = """<?xml version="1.0"?>
     <svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg"
