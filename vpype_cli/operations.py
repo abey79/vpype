@@ -718,7 +718,15 @@ def layout(
 
     if margin is not None:
         document.translate(-min_x, -min_y)
-        scale = min((size[0] - 2 * margin) / width, (size[1] - 2 * margin) / height)
+        if tight:
+            # computing the scale is numerically unstable for a tiny width or height
+            scale = 1.0
+        else:
+            # a zero width or height fits any page
+            scale = min(
+                ((s - 2 * margin) / dim for s, dim in zip(size, (width, height)) if dim > 0),
+                default=1.0,
+            )
         document.scale(scale)
         min_x = min_y = 0.0
         width *= scale
