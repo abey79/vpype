@@ -206,7 +206,8 @@ of appearance.
             default_width, default_height = default_height, default_width
 
     if file == "-":
-        file = sys.stdin
+        # binary, so that the XML parser uses the encoding declared by the SVG
+        file = sys.stdin.buffer
         path: pathlib.Path | None = None
     elif not (path := pathlib.Path(file)).is_file():
         if no_fail:

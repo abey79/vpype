@@ -11,7 +11,7 @@ import math
 import pathlib
 import re
 from collections.abc import Iterable, Iterator
-from typing import Any, Literal, TextIO, Union, cast
+from typing import Any, BinaryIO, Literal, TextIO, Union, cast
 from xml.etree import ElementTree
 
 import click
@@ -432,7 +432,7 @@ def _flattened_paths_to_line_collection(
     return lc
 
 
-def _get_source(file: str | TextIO) -> pathlib.Path | None:
+def _get_source(file: str | TextIO | BinaryIO) -> pathlib.Path | None:
     try:
         path = pathlib.Path(file)  # type: ignore
         if path.exists():
@@ -444,7 +444,7 @@ def _get_source(file: str | TextIO) -> pathlib.Path | None:
 
 
 def read_svg(
-    file: str | TextIO,
+    file: str | TextIO | BinaryIO,
     quantization: float,
     crop: bool = True,
     simplify: bool = False,
@@ -517,7 +517,7 @@ def _extract_digit_group(label: str) -> str | None:
 
 
 def read_multilayer_svg(
-    file: str | TextIO,
+    file: str | TextIO | BinaryIO,
     quantization: float,
     crop: bool = True,
     simplify: bool = False,
@@ -681,7 +681,7 @@ def read_multilayer_svg(
 
 
 def read_svg_by_attributes(
-    file: str | TextIO,
+    file: str | TextIO | BinaryIO,
     attributes: Iterable[str],
     quantization: float,
     crop: bool = True,
@@ -820,7 +820,8 @@ def write_svg(
     ``show pen_up`` argument.
 
     Args:
-        output: text-mode IO stream where SVG code will be written
+        output: text-mode IO stream where SVG code will be written (files must be opened with
+            ``encoding="utf-8"``, which is the encoding declared in the SVG)
         document: geometries to be written
         page_size: if provided, overrides document.page_size
         center: center geometries on page before export
