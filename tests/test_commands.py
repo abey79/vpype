@@ -358,6 +358,33 @@ def test_scaleto_fit(runner):
     assert not data[1].bounds_within(0, 0, 20 * CM, 10 * CM)
 
 
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        ("line 0 0 10cm 0 scaleto -o 0 0 20cm 5cm", [0, 20 * CM]),
+        ("line 0 0 0 10cm scaleto -o 0 0 5cm 20cm", [0, 20j * CM]),
+        ("line 0 0 10cm 0 scaleto --fit-dimensions -o 0 0 20cm 5cm", [0, 20 * CM]),
+        ("line 1cm 1cm 1cm 1cm scaleto 20cm 5cm", [(1 + 1j) * CM, (1 + 1j) * CM]),
+        # the origin still applies along the axis without extent
+        ("line 0 1cm 10cm 1cm scaleto -o 0 0 20cm 5cm", [2j * CM, (20 + 2j) * CM]),
+        (
+            "line 0 1cm 10cm 1cm scaleto --fit-dimensions -o 0 0 20cm 5cm",
+            [1j * CM, (20 + 1j) * CM],
+        ),
+        # the rotations leave a tiny, non-zero height
+        (
+            "line 0 0 10cm 0 rotate 30 rotate -- -30 scaleto --fit-dimensions 20cm 5cm",
+            [-5 * CM, 15 * CM],
+        ),
+    ],
+)
+def test_scaleto_flat_geometries(args, expected):
+    """Straight lines are scaled along their only dimension, and dots are unchanged."""
+    doc = vpype_cli.execute(args)
+    assert len(doc.layers[1]) == 1
+    assert doc.layers[1][0] == pytest.approx(np.array(expected))
+
+
 def test_crop_cm(runner):
     res = runner.invoke(cli, "random -n 100 -a 10cm 10cm crop 2cm 2cm 8cm 8cm dbsample dbdump")
     data = DebugData.load(res.output)
