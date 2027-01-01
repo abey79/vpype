@@ -178,6 +178,14 @@ def test_read_ppi(tmp_path, mode):
     assert doc[1].property(vp.METADATA_FIELD_PEN_WIDTH) == pytest.approx(2)
 
 
+def test_read_ppi_viewbox_only():
+    """Illustrator may leave out the width and height."""
+    svg = io.StringIO('<svg viewBox="0 0 72 144"><path d="M0 0L36 72"/></svg>')
+    lines, width, height = vp.read_svg(svg, quantization=0.1, ppi=72)
+    assert (width, height) == pytest.approx((96, 192))
+    assert lines[0] == pytest.approx([0, 48 + 96j])
+
+
 def test_read_ppi_css_translation():
     svg = io.StringIO(
         '<svg width="72px" height="72px">'
@@ -214,35 +222,6 @@ def test_read_invalid_ppi(runner, ppi):
     result = runner.invoke(cli, ["read", "--ppi", ppi, "-"], input="<svg/>")
     assert result.exit_code == 2
     assert "positive finite" in result.output
-
-
-@pytest.mark.parametrize(
-    "svg",
-    [
-        '<svg width="72pt" height="6pc"><path d="M0 0L72 72"/></svg>',
-        '<svg><line x1="1e-1PC " y1="0" x2="24" y2="12"/></svg>',
-        '<svg><path style="stroke-width:1Pt" d="M0 0L72 72"/></svg>',
-        '<svg width="2.54E1MM" height="72px"/>',
-        '<svg><path style="transform:translate(9pt, 0px)" d="M0 18H36"/></svg>',
-        '<svg><g transform="translate(2, 7.5e-1PC)"><path d="M0 18H36"/></g></svg>',
-        '<svg><path style="transform:translate(12.7Q,0px)" d="M0 9H18"/></svg>',
-        '<svg><path style="transform:translate(12.7q,0px)" d="M0 9H18"/></svg>',
-    ],
-)
-def test_read_ppi_unsupported_lengths(runner, svg):
-    assert runner.invoke(cli, ["read", "-"], input=svg).exit_code == 0
-    result = runner.invoke(cli, ["read", "--ppi", "72", "-"], input=svg)
-    assert result.exit_code == 2
-    assert "mm, cm or in" in result.output
-
-
-def test_read_preserves_unrelated_reader_error(monkeypatch):
-    def fail(*args, **kwargs):
-        raise ValueError("unrelated reader error")
-
-    monkeypatch.setattr(vp, "read_multilayer_svg", fail)
-    with pytest.raises(ValueError, match="unrelated reader error"):
-        vpype_cli.execute("read -")
 
 
 def test_read_stdin(runner):

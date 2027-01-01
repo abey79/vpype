@@ -424,53 +424,24 @@ def _get_source(file: str | TextIO) -> pathlib.Path | None:
     return None
 
 
-# The parser's unit list spells quarter-millimetres as "Q", but CSS units ignore case.
-_TRANSFORM_PARAMETER_RE = re.compile(svgelements.REGEX_TRANSFORM_PARAMETER.pattern, re.I)
-
-
-class SVGResolutionError(ValueError):
-    """The SVG cannot be imported at the requested pixel density."""
-
-
 def _parse_svg(
     file: str | TextIO, default_width: float | None, default_height: float | None, ppi: float
 ) -> svgelements.SVG:
-    if ppi == UNITS["in"]:
-        return svgelements.SVG.parse(file, width=default_width, height=default_height)
-    if not math.isfinite(ppi) or ppi <= 0:
-        raise SVGResolutionError("ppi must be a positive finite number.")
+    """Parse an SVG drawn at ``ppi`` pixels per inch, and scale it to vpype's 96 ppi.
 
-    # Resolve lengths in source pixels, then map geometry to vpype pixels before
-    # quantization and cropping. The transform does not resize the viewport itself.
-    # svgelements may scale the pen width even for non-scaling strokes.
+    Limitations of svgelements when ``ppi`` is not 96: lengths in pt and pc have the wrong
+    size, and so may the pen width of non-scaling strokes.
+    """
     scale = UNITS["in"] / ppi
     svg = svgelements.SVG.parse(
         file,
         ppi=ppi,
+        # default size is for SVG with % width/height
         width=default_width / scale if default_width is not None else None,
         height=default_height / scale if default_height is not None else None,
-        transform=f"scale({scale})",
+        transform=f"scale({scale})" if scale != 1 else None,
     )
-
-    # svgelements resolves pt and pc at 96 ppi and treats unknown units as pixels.
-    # Check the original lengths so these cannot silently resize a drawing.
-    lengths = "width height x y x1 x2 y1 y2 cx cy r rx ry stroke-width".split()
-    for elem in svg.elements():
-        values = elem.values
-        units = [svgelements.Length(values[key]).units for key in lengths if key in values]
-        # Matrix.parse also resolves lengths inside transforms, including CSS translations.
-        transform = values.get("transform", "")
-        units.extend(unit.lower() for _, unit in _TRANSFORM_PARAMETER_RE.findall(transform))
-        for unit in units:
-            if (
-                unit
-                and unit.lower() in ("pt", "pc", "q", "mm", "cm", "in")
-                and unit not in ("mm", "cm", "in")
-            ):
-                raise SVGResolutionError(
-                    f"Convert {unit} lengths to mm, cm or in before changing ppi."
-                )
-
+    # the transform applies to the geometries, but not to the page size
     svg.width *= scale
     svg.height *= scale
     return svg
@@ -513,7 +484,8 @@ def read_svg(
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
         ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
-            Use 96 for lengths in pt or pc. Returned coordinates are always at 96 ppi.
+            Lengths in pt or pc are only supported at 96 ppi. Returned coordinates are
+            always at 96 ppi.
 
     Returns:
         tuple containing a :class:`LineCollection` with the imported geometries as well as the
@@ -603,7 +575,8 @@ def read_multilayer_svg(
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
         ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
-            Use 96 for lengths in pt or pc. Returned coordinates are always at 96 ppi.
+            Lengths in pt or pc are only supported at 96 ppi. Returned coordinates are
+            always at 96 ppi.
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
@@ -757,7 +730,8 @@ def read_svg_by_attributes(
         keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
             ends ``[p, p]`` instead of discarding them
         ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
-            Use 96 for lengths in pt or pc. Returned coordinates are always at 96 ppi.
+            Lengths in pt or pc are only supported at 96 ppi. Returned coordinates are
+            always at 96 ppi.
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG

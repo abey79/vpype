@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import logging
+import math
 import pathlib
 import sys
 
 import click
 
 import vpype as vp
-from vpype.io import SVGResolutionError
 
 from .cli import cli
 from .decorators import global_processor
@@ -165,9 +165,10 @@ of appearance.
     these cases, vpype attempts to use the `viewBox` attribute to determine the page size, or
     revert to a 1000x1000px default. The options `--display-size FORMAT` and
     `--display-landscape` can be used to specify a different format in such instances.
-    For an Adobe Illustrator SVG exported at 72 ppi, use `--ppi 72` so that 72 px measures
-    one inch. This does not change the units of `--display-size` or `--quantization`.
-    Leave the density at 96 for lengths in points (pt) or picas (pc).
+
+    SVGs are normally drawn at 96 pixels per inch, but some software uses another density, most
+    notably Adobe Illustrator with 72. Use `--ppi 72` to import such files at the correct size.
+    Lengths in points (pt) or picas (pc) are not supported with this option.
 
     When importing the SVG, the `read` commands attempts to extract the SVG attributes that
     are common to all paths within a layer. The "stroke", "stroke-width" and "inkscape:label"
@@ -207,6 +208,9 @@ of appearance.
             vpype read --no-crop input_file.svg [...]
     """
 
+    if not 0 < ppi < math.inf:
+        raise click.BadParameter("must be a positive finite number", param_hint="--ppi")
+
     default_width = default_height = None
     if display_size is not None:
         default_width, default_height = display_size
@@ -227,28 +231,21 @@ of appearance.
         single_layer = True
         logging.debug("read: `--layer` provided, assuming single-layer mode")
 
-    def read_file(reader, **kwargs):
-        try:
-            return reader(
-                file,
-                quantization=quantization,
-                crop=not no_crop,
-                simplify=simplify,
-                parallel=parallel,
-                default_width=default_width,
-                default_height=default_height,
-                keep_points=keep_points,
-                ppi=ppi,
-                **kwargs,
-            )
-        except SVGResolutionError as exc:
-            raise click.BadParameter(str(exc), param_hint="--ppi") from exc
-
     if single_layer:
         if len(attr) > 0:
             logging.warning("read: `--attr` is ignored in single-layer mode")
 
-        lc, width, height = read_file(vp.read_svg)
+        lc, width, height = vp.read_svg(
+            file,
+            quantization=quantization,
+            crop=not no_crop,
+            simplify=simplify,
+            parallel=parallel,
+            default_width=default_width,
+            default_height=default_height,
+            keep_points=keep_points,
+            ppi=ppi,
+        )
 
         document.add(lc, single_to_layer_id(layer, document), with_metadata=True)
         document.extend_page_size((width, height))
@@ -258,9 +255,30 @@ of appearance.
             document.sources |= {path.absolute()}
     else:
         if len(attr) == 0:
-            doc = read_file(vp.read_multilayer_svg)
+            doc = vp.read_multilayer_svg(
+                file,
+                quantization=quantization,
+                crop=not no_crop,
+                simplify=simplify,
+                parallel=parallel,
+                default_width=default_width,
+                default_height=default_height,
+                keep_points=keep_points,
+                ppi=ppi,
+            )
         else:
-            doc = read_file(vp.read_svg_by_attributes, attributes=attr)
+            doc = vp.read_svg_by_attributes(
+                file,
+                attributes=attr,
+                quantization=quantization,
+                crop=not no_crop,
+                simplify=simplify,
+                parallel=parallel,
+                default_width=default_width,
+                default_height=default_height,
+                keep_points=keep_points,
+                ppi=ppi,
+            )
         document.extend(doc)
 
     return document

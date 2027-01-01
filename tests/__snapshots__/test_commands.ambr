@@ -1047,10 +1047,12 @@
     are assumed to be set to 100%). In these cases, vpype attempts to use the
     `viewBox` attribute to determine the page size, or revert to a 1000x1000px
     default. The options `--display-size FORMAT` and `--display-landscape` can be
-    used to specify a different format in such instances. For an Adobe Illustrator
-    SVG exported at 72 ppi, use `--ppi 72` so that 72 px measures one inch. This
-    does not change the units of `--display-size` or `--quantization`. Leave the
-    density at 96 for lengths in points (pt) or picas (pc).
+    used to specify a different format in such instances.
+  
+    SVGs are normally drawn at 96 pixels per inch, but some software uses another
+    density, most notably Adobe Illustrator with 72. Use `--ppi 72` to import such
+    files at the correct size. Lengths in points (pt) or picas (pc) are not
+    supported with this option.
   
     When importing the SVG, the `read` commands attempts to extract the SVG
     attributes that are common to all paths within a layer. The "stroke", "stroke-
