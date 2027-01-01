@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import pathlib
 import sys
 
@@ -10,7 +11,7 @@ import vpype as vp
 
 from .cli import cli
 from .decorators import global_processor
-from .types import LayerType, LengthType, PageSizeType, PathType, single_to_layer_id
+from .types import FloatType, LayerType, LengthType, PageSizeType, PathType, single_to_layer_id
 
 __all__ = ("read",)
 
@@ -76,6 +77,18 @@ __all__ = ("read",)
     default=False,
     help="Use landscape orientation for display size.",
 )
+@click.option(
+    "--keep-points",
+    is_flag=True,
+    default=False,
+    help="Keep zero-length paths (points) instead of discarding them.",
+)
+@click.option(
+    "--ppi",
+    type=FloatType(),
+    default=vp.UNITS["in"],
+    help="Source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.",
+)
 @global_processor
 def read(
     document: vp.Document,
@@ -90,6 +103,8 @@ def read(
     no_crop: bool,
     display_size: tuple[float, float] | None,
     display_landscape: bool,
+    keep_points: bool,
+    ppi: float,
 ) -> vp.Document:
     """Extract geometries from an SVG file.
 
@@ -125,6 +140,9 @@ of appearance.
     lines, polylines, polygons). Other elements such as text and bitmap images are discarded,
     and so is all formatting.
 
+    Hidden and fully transparent elements are discarded as well. Elements with neither stroke
+    nor fill are kept.
+
     All curved primitives (e.g. bezier path, ellipses, etc.) are linearized and approximated by
     polylines. The quantization length controls the maximum length of individual segments.
 
@@ -140,12 +158,20 @@ of appearance.
     By default, the geometries are cropped to the SVG boundaries defined by its width and
     length attributes. The crop operation can be disabled with the `--no-crop` option.
 
+    By default, zero-length paths (dots) are discarded. Pass `--keep-points` to preserve them
+    as two-point lines with identical ends. Note that some commands still drop zero-length
+    lines (for example `circlecrop`, `snap`, and `splitall`).
+
     In general, SVG boundaries are determined by the `width` and `height` of the top-level
     <svg> tag. However, some SVGs may have their width and/or height specified as percent
     value or even miss them altogether (in which case they are assumed to be set to 100%). In
     these cases, vpype attempts to use the `viewBox` attribute to determine the page size, or
     revert to a 1000x1000px default. The options `--display-size FORMAT` and
     `--display-landscape` can be used to specify a different format in such instances.
+
+    SVGs are normally drawn at 96 pixels per inch, but some software uses another density, most
+    notably Adobe Illustrator with 72. Use `--ppi 72` to import such files at the correct size.
+    Lengths in points (pt) or picas (pc) are not supported with this option.
 
     When importing the SVG, the `read` commands attempts to extract the SVG attributes that
     are common to all paths within a layer. The "stroke", "stroke-width" and "inkscape:label"
@@ -185,6 +211,9 @@ of appearance.
             vpype read --no-crop input_file.svg [...]
     """
 
+    if not 0 < ppi < math.inf:
+        raise click.BadParameter("must be a positive finite number", param_hint="--ppi")
+
     default_width = default_height = None
     if display_size is not None:
         default_width, default_height = display_size
@@ -192,7 +221,8 @@ of appearance.
             default_width, default_height = default_height, default_width
 
     if file == "-":
-        file = sys.stdin
+        # binary, so that the XML parser uses the encoding declared by the SVG
+        file = sys.stdin.buffer
         path: pathlib.Path | None = None
     elif not (path := pathlib.Path(file)).is_file():
         if no_fail:
@@ -217,6 +247,8 @@ of appearance.
             parallel=parallel,
             default_width=default_width,
             default_height=default_height,
+            keep_points=keep_points,
+            ppi=ppi,
         )
 
         document.add(lc, single_to_layer_id(layer, document), with_metadata=True)
@@ -235,6 +267,8 @@ of appearance.
                 parallel=parallel,
                 default_width=default_width,
                 default_height=default_height,
+                keep_points=keep_points,
+                ppi=ppi,
             )
         else:
             doc = vp.read_svg_by_attributes(
@@ -246,6 +280,8 @@ of appearance.
                 parallel=parallel,
                 default_width=default_width,
                 default_height=default_height,
+                keep_points=keep_points,
+                ppi=ppi,
             )
         document.extend(doc)
 

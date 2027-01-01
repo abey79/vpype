@@ -121,7 +121,7 @@ Load several SVG files and save them as a single, multi-layer SVG file (e.g. for
 ```bash
 $ vpype \
   forfile "*.svg" \
-    read --layer %_i% %_path% \
+    read --layer %_i+1% %_path% \
   end \
   write output.svg
 ```
@@ -258,7 +258,7 @@ and much more.
 
 #### Plotting optimization
 
-- **Line merging** with optional path reversal and configurable merging threshold ([`linemerge`](https://vpype.readthedocs.io/en/latest/reference.html#linemerge)).
+- **Line merging** with optional path reversal, adjustable distance tolerance, and an optional turn angle limit ([`linemerge`](https://vpype.readthedocs.io/en/latest/reference.html#linemerge)).
 - **Line sorting** with optional path reversal ([`linesort`](https://vpype.readthedocs.io/en/latest/reference.html#linesort)).
 - **Line simplification** with adjustable accuracy ([`linesimplify`](https://vpype.readthedocs.io/en/latest/reference.html#linesimplify)).
 - Closed paths' **seam location randomization**, to reduce the visibility of pen-up/pen-down artifacts ([`reloop`](https://vpype.readthedocs.io/en/latest/reference.html#reloop)).
@@ -268,6 +268,7 @@ and much more.
 
 - Support for **filtering** by line lengths or closed-ness ([`filter`](https://vpype.readthedocs.io/en/latest/reference.html#filter)).
 - **Squiggle** filter for shaky-hand or liquid-like styling ([`squiggles`](https://vpype.readthedocs.io/en/latest/reference.html#squiggles))
+- Support for **subdividing** long segments to a maximum length ([`interpolate`](https://vpype.readthedocs.io/en/latest/reference.html#interpolate)).
 - Support for **splitting** all lines to their constituent segments ([`splitall`](https://vpype.readthedocs.io/en/latest/reference.html#splitall)).
 - Support for **reversing** order of paths within their layers ([`reverse`](https://vpype.readthedocs.io/en/latest/reference.html#reverse)).
 - Support for **splitting** layers by drawing distance ([`splitdist`](https://vpype.readthedocs.io/en/latest/reference.html#splitdist))
@@ -288,6 +289,8 @@ and much more.
  
  
  ## Plug-ins
+ 
+ To create your own, possibly with the help of a coding agent, see the [documentation](https://vpype.readthedocs.io/en/latest/plugins.html#how).
  
  Here is a list of known vpype plug-ins (please make a pull request if yours is missing):
  

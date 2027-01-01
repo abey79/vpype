@@ -15,6 +15,9 @@ __all__ = ["LineIndex"]
 # is merged next, not the geometry, and absorbs the rounding of SVG coordinates.
 _STRAIGHT_ANGLE = math.radians(1)
 
+# Above this number of candidates, comparing them with NumPy is faster than one by one.
+_VECTORIZE_THRESHOLD = 50
+
 
 class LineIndex:
     """Wrapper to scipy.spatial.KDTree to facilitate systematic processing of a line
@@ -27,6 +30,8 @@ class LineIndex:
     def __init__(self, lines: Iterable[np.ndarray], reverse: bool = False):
         self.lines = [line for line in lines if len(line) > 0]
         self.reverse = reverse
+        # endpoints and directions by orientation, see `_endpoint_arrays()`
+        self._endpoint_cache: dict[bool, tuple[np.ndarray, np.ndarray]] = {}
         self._make_index()
 
     def _make_index(self) -> None:
@@ -48,6 +53,10 @@ class LineIndex:
 
     def _reindex(self) -> None:
         self.lines = [line for idx, line in enumerate(self.lines) if self.available[idx]]
+        self._endpoint_cache = {
+            reverse: (endpoints[self.available], directions[self.available])
+            for reverse, (endpoints, directions) in self._endpoint_cache.items()
+        }
         self._make_index()
 
     def __len__(self) -> int:
@@ -90,7 +99,24 @@ class LineIndex:
         for index, reverse in ((self.index, False), (self.rindex, True)):
             if not flip and reverse != prepend:
                 continue
-            for idx in index.query_ball_point((p.real, p.imag), max_dist):
+            candidates = index.query_ball_point((p.real, p.imag), max_dist)
+            if len(candidates) > _VECTORIZE_THRESHOLD:
+                # Used lines are still in the index, so drop them once they are the majority.
+                if 2 * len(self) < len(self.lines):
+                    self._reindex()
+                    return self._find_best_join(
+                        line, max_dist, prepend=prepend, flip=flip, max_angle=max_angle
+                    )
+                # Many lines share this point: only keep the best one for the loop below.
+                candidates = self._best_candidate(
+                    np.array(candidates),
+                    p,
+                    direction,
+                    max_dist,
+                    reverse=reverse,
+                    max_angle=max_angle,
+                )
+            for idx in candidates:
                 if not self.available[idx]:
                     continue
                 other = self.lines[idx]
@@ -99,21 +125,21 @@ class LineIndex:
                 if distance >= max_dist:
                     continue
                 other_direction = self._endpoint_direction(other, reverse=reverse)
-                angle = (
-                    abs(cmath.phase(other_direction / direction))
-                    if direction is not None and other_direction is not None
-                    else None
-                )
                 if max_angle is not None:
-                    if angle is None or not (
-                        angle <= max_angle
-                        or math.isclose(angle, max_angle, rel_tol=0, abs_tol=1e-12)
-                    ):
+                    if direction is None or other_direction is None:
                         continue
-                    priority = angle
+                    angle = np.abs(np.angle(np.divide(other_direction, direction)))
+                    if not (angle <= max_angle or abs(angle - max_angle) <= 1e-12):
+                        continue
+                    # Round only for ranking, so symmetric turns tie despite floating error.
+                    priority = 0.0 if angle <= _STRAIGHT_ANGLE else float(np.round(angle, 12))
                 else:
-                    # Preserve straight-first, proximity-second behavior without a limit.
-                    priority = float(not (angle is not None and angle <= _STRAIGHT_ANGLE))
+                    straight = (
+                        direction is not None
+                        and other_direction is not None
+                        and abs(cmath.phase(other_direction / direction)) <= _STRAIGHT_ANGLE
+                    )
+                    priority = float(not straight)
 
                 # If both orientations are tied, prefer forward, then the original index.
                 key = (priority, distance, reverse, idx)
@@ -123,6 +149,60 @@ class LineIndex:
         if best is None:
             return None, False
         return best[3], best[2]
+
+    def _best_candidate(
+        self,
+        idxs: np.ndarray,
+        p: complex,
+        direction: complex | None,
+        max_dist: float,
+        *,
+        reverse: bool,
+        max_angle: float | None,
+    ) -> list[int]:
+        """Vectorized equivalent of the ranking in `_find_best_join()`, for one orientation.
+
+        Returns a list with the best line, or an empty list if none is suitable.
+        """
+        idxs = idxs[self.available[idxs]]
+        endpoints, directions = self._endpoint_arrays(reverse=reverse)
+        # `np.hypot()` rounds like `abs()` on a scalar, unlike `np.abs()`, so ties are kept.
+        deltas = endpoints[idxs] - p
+        distances = np.hypot(deltas.real, deltas.imag)
+        within = distances < max_dist
+        idxs, distances = idxs[within], distances[within]
+        if len(idxs) == 0:
+            return []
+
+        if max_angle is not None:
+            if direction is None:
+                return []
+            angles = np.abs(np.angle(directions[idxs] / direction))
+            allowed = (angles <= max_angle) | (np.abs(angles - max_angle) <= 1e-12)
+            if not allowed.any():
+                return []
+            idxs, distances, angles = idxs[allowed], distances[allowed], angles[allowed]
+            priorities = np.where(angles <= _STRAIGHT_ANGLE, 0.0, np.round(angles, 12))
+            best = priorities == priorities.min()
+            idxs, distances = idxs[best], distances[best]
+        elif direction is not None:
+            # Undefined directions are NaN, which never compares as straight.
+            straight = np.abs(np.angle(directions[idxs] / direction)) <= _STRAIGHT_ANGLE
+            if straight.any():
+                idxs, distances = idxs[straight], distances[straight]
+        return [int(idxs[distances == distances.min()].min())]
+
+    def _endpoint_arrays(self, *, reverse: bool) -> tuple[np.ndarray, np.ndarray]:
+        """Get the start or end of all lines, and their directions (NaN if undefined)."""
+        if reverse not in self._endpoint_cache:
+            directions = [
+                self._endpoint_direction(line, reverse=reverse) for line in self.lines
+            ]
+            self._endpoint_cache[reverse] = (
+                np.array([line[-1 if reverse else 0] for line in self.lines]),
+                np.array([np.nan if d is None else d for d in directions], dtype=complex),
+            )
+        return self._endpoint_cache[reverse]
 
     @staticmethod
     def _endpoint_direction(line: np.ndarray, *, reverse: bool) -> complex | None:

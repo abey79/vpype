@@ -31,6 +31,11 @@ def test_reloop():
         ([0, 10], 10, [0, 10]),
         ([0, 10], 1.01, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
         ([0, 1, 1 + 1j, 1j, 0], 0.5, [0, 0.5, 1, 1 + 0.5j, 1 + 1j, 0.5 + 1j, 1j, 0.5j, 0]),
+        # corners are kept, whether or not the sides are multiples of the step
+        ([0, 3, 3 + 3j, 3j, 0], 2, [0, 1.5, 3, 3 + 1.5j, 3 + 3j, 1.5 + 3j, 3j, 1.5j, 0]),
+        ([0, 3, 3 + 3j, 3j, 0], 100, [0, 3, 3 + 3j, 3j, 0]),
+        # zero-length lines are kept
+        ([5 + 5j, 5 + 5j], 1, [5 + 5j, 5 + 5j]),
     ],
 )
 def test_interpolate(line, step, expected):

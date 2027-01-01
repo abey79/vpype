@@ -10,6 +10,7 @@ import vpype_cli
 from vpype_cli.substitution import (
     ExpressionSubstitutionError,
     PropertySubstitutionError,
+    _glob,
     _PropertyProxy,
     _substitute_expressions,
 )
@@ -40,6 +41,16 @@ def test_property_substitution(runner, value, field, expected):
 def test_property_substitution_layer(runner):
     res = runner.invoke(vpype_cli.cli, "random -l1 propset -l 1 hello world text {hello}")
     assert res.exit_code == 0
+
+
+def test_glob_recursive(tmp_path):
+    (tmp_path / "sub" / "dir").mkdir(parents=True)
+    paths = [tmp_path / name for name in ["a.svg", "sub/b.svg", "sub/dir/c.svg"]]
+    for path in paths:
+        path.touch()
+
+    assert sorted(_glob(str(tmp_path / "**" / "*.svg"))) == paths
+    assert _glob(str(tmp_path / "*.svg")) == paths[:1]
 
 
 def test_property_substitution_global(runner):

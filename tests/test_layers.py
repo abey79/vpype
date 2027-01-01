@@ -224,6 +224,23 @@ def test_lcopy_prob_zero(big_doc):
     assert 2 not in doc.layers
 
 
+@pytest.mark.parametrize("dest", ["2", "new"])
+def test_lcopy_empty_layer(dest):
+    doc = execute(f"line 0 0 10 10 crop 20 20 10 10 lcopy 1 {dest}")
+
+    assert doc.layers.keys() == {1}
+    assert doc.layers[1].is_empty()
+
+
+def test_lcopy_empty_layer_existing_dest():
+    doc = execute(
+        "line 0 0 10 10 propset -l1 test value crop 20 20 10 10 line -l2 0 0 5 5 lcopy 1 2"
+    )
+
+    assert len(doc.layers[2]) == 1
+    assert doc.layers[2].property("test") == "value"
+
+
 def test_lswap():
     doc = execute("line -l1 0 0 10 10 line -l2 20 20 30 30 lswap 1 2")
 
@@ -269,6 +286,23 @@ def test_lcopy_metadata():
     assert "test" not in doc.layers[3].metadata.items()
 
 
+@pytest.mark.parametrize("sources", ["1,2", "all"])
+def test_lcopy_metadata_dest_in_sources(sources):
+    doc = execute(
+        "line -l1 0 0 10 10 line -l2 20 20 30 30 propset -l1 test one propset -l2 test two "
+        f"lcopy {sources} 1"
+    )
+    assert len(doc.layers[1]) == 2
+    assert doc.layers[1].property("test") == "one"
+    assert doc.layers[2].property("test") == "two"
+
+
+def test_lcopy_to_itself():
+    doc = execute("line 0 0 10 10 propset -l1 test value lcopy 1 1")
+    assert len(doc.layers[1]) == 1
+    assert doc.layers[1].property("test") == "value"
+
+
 def test_lmove_metadata():
     doc = execute("line 0 0 10 10 propset -l1 test value lmove 1 2")
     assert 1 not in doc.layers
@@ -290,6 +324,27 @@ def test_lmove_metadata():
     assert 2 not in doc.layers
     assert len(doc.layers[3]) == 200
     assert "test" not in doc.layers[3].metadata.items()
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [("", "source"), ("--no-prop", "dest"), ("--prob 1", "dest")],
+)
+def test_lmove_metadata_empty_layer(options, expected):
+    doc = execute(
+        "line 0 0 10 10 crop 20 20 10 10 line -l2 0 0 5 5 "
+        f"propset -l1 test source propset -l2 test dest lmove {options} 1 2"
+    )
+
+    assert doc.layers.keys() == {2}
+    assert len(doc.layers[2]) == 1
+    assert doc.layers[2].property("test") == expected
+
+
+def test_lmove_empty_layer_new_dest():
+    doc = execute("line 0 0 10 10 crop 20 20 10 10 lmove 1 2")
+
+    assert doc.layers.keys() == set()
 
 
 def test_lswap_metadata():

@@ -43,9 +43,14 @@ void main(void)
     vec2 p2 = gl_in[2].gl_Position.xy;// end of current segment, start of next segment
     vec2 p3 = gl_in[3].gl_Position.xy;// end of next segment
 
+    // Only draw a zero-length segment if it is a standalone dot
+    if (p1 == p2 && (p0 != p1 || p2 != p3)) {
+        return;
+    }
+
     // Determine the direction of each of the 3 segments (previous, current, next)
     vec2 v0 = normalize(p1 - p0);
-    vec2 v1 = normalize(p2 - p1);
+    vec2 v1 = p1 == p2 ? vec2(1.0, 0.0) : normalize(p2 - p1);
     vec2 v2 = normalize(p3 - p2);
 
     float v0v1 = dot(v0, v1);

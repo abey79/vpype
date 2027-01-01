@@ -65,60 +65,114 @@ Here are a few existing plug-ins to illustrate the possibilities:
 How?
 ====
 
+The easiest way to create a plug-in is to start from the `template <https://github.com/abey79/cookiecutter-vpype-plugin>`_ for *vpype* plug-ins. It provides a working command, tests, code quality checks, and a GitHub Actions workflow, all based on `uv <https://docs.astral.sh/uv/>`_. You can use it with a coding agent or manually.
+
+
+.. _plugins_agent:
+
+With a coding agent
+-------------------
+
+*vpype* provides a `skill <https://github.com/abey79/vpype/blob/master/skills/create-vpype-plugin/SKILL.md>`__ which guides coding agents from the idea to a GitHub repository. There is nothing to install: paste this prompt in your agent, and complete it with a description of your plug-in:
+
+.. code-block:: text
+
+  Read https://raw.githubusercontent.com/abey79/vpype/master/skills/create-vpype-plugin/SKILL.md
+  and follow it to create a vpype plug-in which ...
+
+If you create plug-ins regularly, you can install the skill with the `skills <https://skills.sh>`_ command-line tool instead (requires Node.js):
+
+.. code-block:: bash
+
+  npx skills add abey79/vpype --skill create-vpype-plugin
+
+The generated project contains an ``AGENTS.md`` file, so agents also have the information they need when you work on your plug-in later.
+
+
+.. _plugins_manual:
+
+Manually
+--------
+
 .. highlight:: bash
 
-The easiest way to start a plug-in project is to use the `Cookiecutter <https://cookiecutter.readthedocs.io>`_ template for *vpype* plug-ins. You will first need to install ``cookiecutter`` command (see the website for more info). Then, run the following command::
+First, :ref:`install uv <install>`. Then, create the project::
 
-  $ cookiecutter gh:abey79/cookiecutter-vpype-plugin
+  $ uvx cookiecutter gh:abey79/cookiecutter-vpype-plugin
 
-Cookiecutter will ask you a few questions and create a project structure automatically. To make it operational, the plug-in and its dependencies (including *vpype* itself) must be installed in a local virtual environment::
+This asks a few questions and creates the project. The rest of this section assumes that it is named ``vpype-wobble`` and that its command is named ``wobble``. Install the project and its dependencies, including *vpype* itself, in a local virtual environment::
 
-  $ cd my-vpype-plugin/
-  $ python3 -m venv venv
-  $ source venv/bin/activate
-  $ pip install --upgrade pip
-  $ pip install --editable .
+  $ cd vpype-wobble/
+  $ uv sync
 
-Note the use of the ``--editable`` flag when installing the plug-in. With this flag, the actual code in the plug-in project is used for the plug-in, which means you can freely edit the source of the plug-in and it is automatically used the next time *vpype* is run.
+Your command is now available when running *vpype* from the project::
 
-Let's check that that everything works as expected::
+  $ uv run vpype wobble --help
 
-  $ vpype --help
-  Usage: vpype [OPTIONS] COMMAND1 [ARGS]... [COMMAND2 [ARGS]...]...
+Changes to the code are taken into account the next time you run *vpype*. Run the tests and the code quality checks with::
 
-  Options:
-    -v, --verbose
-    -I, --include PATH  Load commands from a command file.
-    --help              Show this message and exit.
+  $ uv run just check
 
-  Commands:
 
-    ...
+Writing commands
+----------------
 
-    Plugins:
-      my-vpype-plugin  Insert documentation here.
-
-    ...
-
-The cookiecutter project includes a single :ref:`generator <fundamentals_generators>` command with the :func:`@vpype_cli.generator <vpype_cli.generator>` decorator:
+A plug-in command is a Python function with a decorator which defines its type. For example, this :ref:`layer processor <fundamentals_layer_processors>` randomly moves the points of each line:
 
 .. code-block:: python
 
   import click
+  import numpy as np
   import vpype as vp
   import vpype_cli
 
-  @click.command()
-  @vpype_cli.generator
-  def my_vpype_plugin():
-      """Insert documentation here.
-      """
-      lc = vp.LineCollection()
-      return lc
 
-  my_vpype_plugin.help_group = "Plugins"
+  @vpype_cli.cli.command(group="Plugins")
+  @click.option(
+      "-a",
+      "--amplitude",
+      type=vpype_cli.LengthType(),
+      default="0.5mm",
+      help="Maximum displacement along each axis.",
+  )
+  @vpype_cli.layer_processor
+  def wobble(lines: vp.LineCollection, amplitude: float) -> vp.LineCollection:
+      """Add a hand-drawn wobble to lines."""
+      new_lines = lines.clone()
+      for line in lines:
+          dx, dy = np.random.uniform(-amplitude, amplitude, (2, len(line)))
+          new_lines.append(line + dx + 1j * dy)
+      return new_lines
 
-Generator commands must return a :py:class:`vpype.LineCollection` instance. Plug-in can also contain :ref:`layer processor <fundamentals_layer_processors>` or :ref:`global processor <fundamentals_global_processors>` command, respectively using the :func:`@vpype_cli.layer_processor <vpype_cli.layer_processor>` and :py:func:`@vpype_cli.global_processor <vpype_cli.global_processor>` decorators. Check the API reference for more information.
+Lines are one-dimensional arrays of complex numbers, whose real and imaginary parts are the X and Y coordinates in :ref:`CSS pixels <fundamentals_units>`. :class:`vpype_cli.LengthType` converts lengths such as ``0.5mm`` to this unit. :meth:`LineCollection.clone` creates an empty collection with the same metadata, such as the layer's color and pen width.
+
+This command only moves existing points, so a straight line, which has just two, remains straight. Use :ref:`cmd_interpolate` first to add intermediate points::
+
+  $ uv run vpype line 0 0 10cm 0 interpolate -m 2mm wobble show
+
+The available command types are:
+
+* :func:`@vpype_cli.generator <vpype_cli.generator>`: creates new geometries, returned as a :class:`LineCollection` (see :ref:`fundamentals_generators`)
+* :func:`@vpype_cli.layer_processor <vpype_cli.layer_processor>`: processes each layer independently (see :ref:`fundamentals_layer_processors`)
+* :func:`@vpype_cli.global_processor <vpype_cli.global_processor>`: processes the whole :class:`Document` (see :ref:`fundamentals_global_processors`)
+* :func:`@vpype_cli.block_processor <vpype_cli.block_processor>`: controls how the commands of a block are executed (see :ref:`fundamentals_blocks`)
+
+*vpype* finds the command through an entry point, which the template declares in ``pyproject.toml``:
+
+.. code-block:: toml
+
+  [project.entry-points."vpype.plugins"]
+  wobble = "vpype_wobble.wobble:wobble"
+
+Check the :ref:`API reference <api>` for more information.
+
+
+Sharing your plug-in
+--------------------
+
+Users can install your plug-in directly from GitHub: there is no need to publish it on PyPI. See :ref:`install_plugins` for the command.
+
+To make your plug-in easier to find, add it to the `list <https://github.com/abey79/vpype#plug-ins>`_ in *vpype*'s README with a pull request.
 
 
 .. _plugins_help:

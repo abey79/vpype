@@ -8,10 +8,11 @@ from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Union, cast
 
 import numpy as np
+import shapely
 from shapely import GeometryCollection, MultiPoint, Point, Polygon
 from shapely.geometry import LinearRing, LineString, MultiLineString
 
-from .geometry import crop, reloop
+from .geometry import _crop_convex, crop, reloop
 from .line_index import LineIndex
 from .metadata import (
     METADATA_FIELD_PAGE_SIZE,
@@ -411,12 +412,13 @@ class LineCollection(_MetadataMixin):
         if r <= 0:
             self._lines = []
         else:
-            mls = self.as_mls()
             cropping_circle = Polygon(as_vector(circle(x, y, r, quantization)))
-            intersection = mls.intersection(cropping_circle)
+            shapely.prepare(cropping_circle)
 
-            self._lines = []
-            self.extend(intersection)
+            new_lines = []
+            for line in self._lines:
+                new_lines.extend(_crop_convex(line, cropping_circle))
+            self._lines = new_lines
 
     def filter(self, key: Callable[[np.ndarray], bool]) -> None:
         """Remove lines from the :class:`LineCollection` for which key returns False.
@@ -433,9 +435,9 @@ class LineCollection(_MetadataMixin):
 
         When several endings are within tolerance, straight continuations are preferred.
         If none exists, the closest ending is used. With an explicit maximum turn angle,
-        only joins whose endpoint tangents form an angle within the limit are allowed, and
-        smaller turn angles are preferred over shorter gaps. Paths without a defined endpoint
-        tangent cannot be joined when an angle limit is set.
+        joins with undefined endpoint tangents or turns exceeding the limit are rejected.
+        Among the remaining joins, smaller turns are preferred. Turns up to 1° count as
+        straight for ranking only, so the closest of these endings wins.
 
         Args:
             tolerance: max distance between line ending that may be merged

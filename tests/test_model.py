@@ -460,6 +460,19 @@ def test_line_collection_merge_tolerance_is_exclusive():
             True,
             [[0, 10, 10.1, 20 + 1j], [10, 20 + 1.5j]],
         ),
+        # Near-straight turns tie for ranking, but the limit uses the actual angle.
+        (
+            [[0, 10], [10, 20 + 0.05j], [10.15, 20.15]],
+            10,
+            False,
+            [[0, 10, 10, 20 + 0.05j], [10.15, 20.15]],
+        ),
+        (
+            [[0, 10], [10, 20 + 0.05j], [10.15, 20.15]],
+            0,
+            False,
+            [[0, 10, 10.15, 20.15], [10, 20 + 0.05j]],
+        ),
         # The angular boundary is inclusive.
         ([[0, 10], [10, 10 + 10j]], 90, False, [[0, 10, 10, 10 + 10j]]),
         ([[0, 10], [10, 10 + 10j]], 89, False, [[0, 10], [10, 10 + 10j]]),
@@ -524,6 +537,66 @@ def test_line_collection_merge_straight_with_rounded_coordinates():
         directions = np.diff(line)[np.abs(np.diff(line)) > 0.01]
         assert len(directions) == 3
         assert np.allclose(np.angle(directions / directions[0]), 0, atol=np.radians(1))
+
+
+@pytest.mark.parametrize("flip", [True, False])
+def test_line_collection_merge_many_lines_at_same_point(monkeypatch, flip):
+    """Crowded points use a vectorized search, which must give the same result as the loop."""
+    rng = np.random.default_rng(0)
+    # Rays 1.2° apart, half of them pointing inward, so each has one straight continuation.
+    rays = [100 * np.exp(1j * np.radians(1.2 * i)) for i in range(300)]
+    lines = [[0, p] if i >= 150 else [p, 0] for i, p in enumerate(rays)]
+    # Gaps of various lengths, ties, repeated points, dots, and single points.
+    gaps = rng.integers(-2, 3, (60, 2)) @ [0.05, 0.05j]
+    lines += [[gap, gap, gap + 10j] for gap in gaps]
+    lines += [[0, 0], [0.05, 0.05], [0]] * 5
+    lines = [lines[i] for i in rng.permutation(len(lines))]
+
+    vectorized = LineCollection(lines)
+    vectorized.merge(0.1, flip=flip)
+    monkeypatch.setattr("vpype.line_index._VECTORIZE_THRESHOLD", len(lines))
+    looped = LineCollection(lines)
+    looped.merge(0.1, flip=flip)
+
+    assert len(vectorized) < len(lines)
+    assert len(vectorized) == len(looped)
+    for line, expected in zip(vectorized, looped):
+        np.testing.assert_array_equal(line, expected)
+
+
+@pytest.mark.parametrize(("angles", "limit"), [([5], 10), ([30, -30], 30)])
+def test_line_collection_merge_crowded_max_angle(monkeypatch, angles, limit):
+    # The closest lines turn too sharply. Equal turns must keep input order.
+    candidates = [[0.1, 0.1 + 10 * np.exp(1j * np.radians(a))] for a in angles]
+    lines = [[-10, 0]] + [[0, 10j]] * 60 + candidates
+    vectorized = LineCollection(lines)
+    vectorized.merge(0.2, flip=False, max_angle=np.radians(limit))
+    monkeypatch.setattr("vpype.line_index._VECTORIZE_THRESHOLD", len(lines))
+    looped = LineCollection(lines)
+    looped.merge(0.2, flip=False, max_angle=np.radians(limit))
+
+    assert len(vectorized) == len(looped) == len(lines) - 1
+    np.testing.assert_array_equal(vectorized[0], [-10, 0, *candidates[0]])
+    for line, expected in zip(vectorized, looped):
+        np.testing.assert_array_equal(line, expected)
+
+
+def test_line_collection_merge_many_lines_at_same_point_prefers_straight():
+    # The ray opposite to the first one is the last candidate.
+    rays = [[0, 10 * np.exp(1j * np.radians(angle))] for angle in range(0, 182, 2)]
+    lc = LineCollection(rays)
+    lc.merge(0.1)
+    np.testing.assert_array_equal(lc[0], [rays[-1][1], 0, 0, rays[0][1]])
+
+
+def test_line_collection_merge_many_lines_at_same_point_exact_tie():
+    """Distances must be rounded in the same way with and without vectorization."""
+    z = np.complex128(-0.12224312049589536 - 0.07694926076009523j)
+    lines = [[-1, 0], [z, z + 1], [abs(z), abs(z) + 1]] + [[0.14j, 1.14j]] * 60
+    lc = LineCollection(lines)
+    lc.merge(0.2, flip=False)
+    # Both are equally close, so the first one is used.
+    np.testing.assert_array_equal(lc[0][:4], [-1, 0, z, z + 1])
 
 
 def test_document_clone():
@@ -625,3 +698,40 @@ def test_document_equality(make_document, make_line_collection):
     assert doc != doc_one_more_line
 
     assert doc != "wrong type"
+
+
+@pytest.mark.parametrize(
+    ["lines", "expected"],
+    [
+        # inside: crossing, overlapping and self-crossing lines are unchanged
+        ([[-1, 1], [-1j, 1j]], [[-1, 1], [-1j, 1j]]),
+        ([[-1, 1], [-1, 1]], [[-1, 1], [-1, 1]]),
+        ([[-1, 1, -1]], [[-1, 1, -1]]),
+        ([[-2, 2, 2 + 2j, 2j, -2j]], [[-2, 2, 2 + 2j, 2j, -2j]]),
+        # crossing the circle
+        ([[-20, 20], [20j, -20j]], [[-10, 10], [10j, -10j]]),
+        ([[-20, 0, 5j, -5j, 0, 20]], [[-10, 0, 5j, -5j, 0, 10]]),
+        ([[0, 20, 20 + 20j, 20j, 0]], [[0, 10], [10j, 0]]),
+        # outside
+        ([[20, 20 + 20j], [-20 + 15j, 20 + 15j]], []),
+        # outside, touching the circle
+        ([[10, 20]], []),
+    ],
+)
+def test_line_collection_circle_crop(lines, expected):
+    lc = LineCollection(lines)
+    lc.circle_crop(0, 0, 10)
+    assert len(lc) == len(expected)
+    for line, expected_line in zip(lc, expected):
+        assert len(line) == len(expected_line)
+        assert np.allclose(line, expected_line, atol=1e-3)
+
+
+def test_line_collection_circle_crop_twice():
+    angles = np.linspace(0, 3, 100)
+    lc = LineCollection([[20 * np.exp(1j * a), 1 - 20 * np.exp(1j * a)] for a in angles])
+    lc.circle_crop(0, 0, 10)
+    length = lc.length()
+    lc.circle_crop(0, 0, 10)
+    assert len(lc) == 100
+    assert np.isclose(lc.length(), length)

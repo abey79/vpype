@@ -6,11 +6,12 @@ import collections
 import copy
 import dataclasses
 import datetime
+import itertools
 import math
 import pathlib
 import re
 from collections.abc import Iterable, Iterator
-from typing import Any, TextIO, Union, cast
+from typing import Any, BinaryIO, Literal, TextIO, Union, cast
 from xml.etree import ElementTree
 
 import click
@@ -97,22 +98,51 @@ _PathListType = list[_PathType]
 _NAMESPACED_PROPERTY_RE = re.compile(r"{([-a-zA-Z0-9@:%._+~#=/]+)}([a-zA-Z_][a-zA-Z0-9\-_.]*)")
 
 
-def _stroke_color(elem: svgelements.Shape) -> Color | None:
-    """Returns the stroke color, or None if the stroke is unspecified or ``none``.
+def _paint_color(elem: svgelements.Shape, paint: Literal["stroke", "fill"]) -> Color | None:
+    """Returns the stroke or fill color, or None if it is unspecified or ``none``.
 
     This includes CSS syntaxes unsupported by svgelements.
     """
-    if elem.stroke is None or elem.stroke.value is None:
+    svg_color = getattr(elem, paint)
+    if svg_color is None or svg_color.value is None:
         return None
 
-    value = elem.values.get("stroke")
+    value = elem.values.get(paint)
     css_rgba = _parse_css_color(value) if isinstance(value, str) else None
     if css_rgba is None:
-        return Color(elem.stroke)
+        return Color(svg_color)
 
-    # as svgelements does for other syntaxes, `stroke-opacity` replaces the color's own alpha
-    alpha = elem.stroke.alpha if "stroke-opacity" in elem.values else css_rgba[3]
+    # as svgelements does for other syntaxes, `stroke-opacity` and `fill-opacity` replace the
+    # color's own alpha
+    alpha = svg_color.alpha if f"{paint}-opacity" in elem.values else css_rgba[3]
     return Color(*css_rgba[:3], alpha)
+
+
+def _is_hidden(elem: svgelements.SVGElement) -> bool:
+    """Returns True if the element is hidden or fully transparent.
+
+    Elements without any stroke or fill (e.g. ``fill="none"`` alone) are not considered as
+    transparent: such SVGs are commonly used to describe geometries regardless of their look.
+
+    The opacity of a group is ignored if an enclosed element sets its own, as svgelements
+    treats it as inherited.
+    """
+    if not isinstance(elem, svgelements.Shape):
+        return False  # groups and unsupported elements are not converted anyway
+    if elem.values.get("visibility", "") in ("hidden", "collapse"):
+        return True
+
+    try:
+        if float(str(elem.values.get("opacity", 1)).rstrip("%")) <= 0:
+            return True
+    except ValueError:
+        pass  # invalid values are ignored
+
+    colors = [_paint_color(elem, "stroke")]
+    if not isinstance(elem, svgelements.SimpleLine):  # lines have no interior to fill
+        colors.append(_paint_color(elem, "fill"))
+    alphas = [color.alpha for color in colors if color is not None]
+    return len(alphas) > 0 and max(alphas) == 0
 
 
 def _extract_metadata_from_element(
@@ -141,7 +171,7 @@ def _extract_metadata_from_element(
     if layer_system_props:
         # These are only set when specified by the SVG, so that the defaults for unspecified
         # values are left to whatever displays or writes the document.
-        color = _stroke_color(elem)
+        color = _paint_color(elem, "stroke")
         if color is not None:
             metadata[METADATA_FIELD_COLOR] = color
         # `elem.stroke_width` falls back to 1px when unspecified
@@ -223,14 +253,14 @@ def _extract_paths(
     if recursive:
         everything = group.select()
     else:
-        everything = group
+        # The content of `<use>` elements is nested, yet they are not groups (and thus layers).
+        everything = itertools.chain.from_iterable(
+            elem.select() if isinstance(elem, svgelements.Use) else (elem,) for elem in group
+        )
     paths = []
     metadata: dict[str, Any] | None = None
     for elem in everything:
-        if hasattr(elem, "values") and elem.values.get("visibility", "") in (
-            "hidden",
-            "collapse",
-        ):
+        if _is_hidden(elem):
             continue
 
         path = _element_to_paths(elem)
@@ -269,10 +299,7 @@ def _extract_paths_by_attributes(
     results: dict[tuple, _LayerDesc] = collections.defaultdict(lambda: _LayerDesc())
 
     for elem in group.select():
-        if hasattr(elem, "values") and elem.values.get("visibility", "") in (
-            "hidden",
-            "collapse",
-        ):
+        if _is_hidden(elem):
             continue
 
         key = tuple(elem.values.get(attr, None) for attr in attributes)
@@ -297,6 +324,7 @@ def _flattened_paths_to_line_collection(
     simplify: bool,
     parallel: bool,
     metadata: dict[str, Any] | None = None,
+    keep_points: bool = False,
 ) -> LineCollection:
     """Convert a path list to a :class:`LineCollection`.
 
@@ -314,6 +342,9 @@ def _flattened_paths_to_line_collection(
         parallel: enable multiprocessing
         metadata: if provided, metadata to include in the returned
             :class:`vpype.LineCollection` instance
+        keep_points: if ``True``, preserve zero-length paths (e.g. ``M x y L x y`` or
+            ``M x y Z``) as two-point lines with identical ends ``[p, p]`` instead of
+            discarding them
 
     Returns:
         new :class:`LineCollection` instance containing the converted geometries and the
@@ -326,18 +357,35 @@ def _flattened_paths_to_line_collection(
 
         result = []
         point_stack = _ComplexStack()
+        has_draw_segment = False
+        has_curve_length = False
+
+        def _flush_stack() -> None:
+            if not has_draw_segment or not point_stack:
+                return
+
+            points = point_stack.get()
+            # small closed curves may be flattened to a single location, but are not dots
+            if not has_curve_length and np.all(points == points[0]):
+                if keep_points:
+                    result.append(np.repeat(points[0], 2))
+            else:
+                result.append(points)
+
         for seg in path:
             # handle cases of zero radius Arc
             if isinstance(seg, svgelements.Arc) and (seg.rx == 0 or seg.ry == 0):
                 seg = svgelements.Line(start=seg.start, end=seg.end)
 
             if isinstance(seg, svgelements.Move):
-                if len(point_stack) > 0:
-                    result.append(point_stack.get())
-                    point_stack = _ComplexStack()
+                _flush_stack()
+                point_stack = _ComplexStack()
+                has_draw_segment = False
+                has_curve_length = False
 
                 point_stack.append(complex(seg.end))
             elif isinstance(seg, svgelements.Line | svgelements.Close):
+                has_draw_segment = True
                 start = complex(seg.start)
                 end = complex(seg.end)
                 if not point_stack.ends_with(start):
@@ -345,6 +393,7 @@ def _flattened_paths_to_line_collection(
                 if end != start:
                     point_stack.append(end)
             elif isinstance(seg, svgelements.Polygon | svgelements.Polyline):
+                has_draw_segment = True
                 line = np.array(seg.points, dtype=float)
                 line = line.view(dtype=complex).reshape(len(line))
                 if point_stack.ends_with(line[0]):
@@ -352,8 +401,11 @@ def _flattened_paths_to_line_collection(
                 else:
                     point_stack.extend(line)
             else:
+                has_draw_segment = True
                 # This is a curved element that we approximate with small segments
-                step = max(2, int(math.ceil(seg.length() / quantization)))
+                length = seg.length()
+                has_curve_length = has_curve_length or length > 0
+                step = max(2, int(math.ceil(length / quantization)))
                 line = seg.npoint(np.linspace(0, 1, step))
 
                 if simplify:
@@ -367,8 +419,7 @@ def _flattened_paths_to_line_collection(
                 else:
                     point_stack.extend(line)
 
-        if len(point_stack) > 0:
-            result.append(point_stack.get())
+        _flush_stack()
 
         return result
 
@@ -385,7 +436,7 @@ def _flattened_paths_to_line_collection(
     return lc
 
 
-def _get_source(file: str | TextIO) -> pathlib.Path | None:
+def _get_source(file: str | TextIO | BinaryIO) -> pathlib.Path | None:
     try:
         path = pathlib.Path(file)  # type: ignore
         if path.exists():
@@ -396,14 +447,43 @@ def _get_source(file: str | TextIO) -> pathlib.Path | None:
     return None
 
 
+def _parse_svg(
+    file: str | TextIO | BinaryIO,
+    default_width: float | None,
+    default_height: float | None,
+    ppi: float,
+) -> svgelements.SVG:
+    """Parse an SVG drawn at ``ppi`` pixels per inch, and scale it to vpype's 96 ppi.
+
+    Limitations of svgelements when ``ppi`` is not 96: lengths in pt and pc have the wrong
+    size, and so may the pen width of non-scaling strokes.
+    """
+    scale = UNITS["in"] / ppi
+    svg = svgelements.SVG.parse(
+        file,
+        ppi=ppi,
+        # default size is for SVG with % width/height
+        width=default_width / scale if default_width is not None else None,
+        height=default_height / scale if default_height is not None else None,
+        transform=f"scale({scale})" if scale != 1 else None,
+    )
+    # the transform applies to the geometries, but not to the page size
+    svg.width *= scale
+    svg.height *= scale
+    return svg
+
+
 def read_svg(
-    file: str | TextIO,
+    file: str | TextIO | BinaryIO,
     quantization: float,
     crop: bool = True,
     simplify: bool = False,
     parallel: bool = False,
     default_width: float | None = None,
     default_height: float | None = None,
+    *,
+    keep_points: bool = False,
+    ppi: float = UNITS["in"],
 ) -> tuple[LineCollection, float, float]:
     """Read an SVG file and return its content as a :class:`LineCollection` instance.
 
@@ -427,16 +507,22 @@ def read_svg(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
+        keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
+            ends ``[p, p]`` instead of discarding them
+        ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
+            Lengths in pt or pc are only supported at 96 ppi. Returned coordinates are
+            always at 96 ppi.
 
     Returns:
         tuple containing a :class:`LineCollection` with the imported geometries as well as the
         width and height of the SVG
     """
 
-    # default width is for SVG with % width/height
-    svg = svgelements.SVG.parse(file, width=default_width, height=default_height)
+    svg = _parse_svg(file, default_width, default_height, ppi)
     paths, metadata = _extract_paths(svg, True)
-    lc = _flattened_paths_to_line_collection(paths, quantization, simplify, parallel, metadata)
+    lc = _flattened_paths_to_line_collection(
+        paths, quantization, simplify, parallel, metadata, keep_points=keep_points
+    )
 
     if crop:
         lc.crop(0, 0, svg.width, svg.height)
@@ -464,13 +550,16 @@ def _extract_digit_group(label: str) -> str | None:
 
 
 def read_multilayer_svg(
-    file: str | TextIO,
+    file: str | TextIO | BinaryIO,
     quantization: float,
     crop: bool = True,
     simplify: bool = False,
     parallel: bool = False,
     default_width: float | None = None,
     default_height: float | None = None,
+    *,
+    keep_points: bool = False,
+    ppi: float = UNITS["in"],
 ) -> Document:
     """Read a multilayer SVG file and return its content as a :class:`Document` instance
     retaining the SVG's layer structure and its dimension.
@@ -509,18 +598,25 @@ def read_multilayer_svg(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
+        keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
+            ends ``[p, p]`` instead of discarding them
+        ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
+            Lengths in pt or pc are only supported at 96 ppi. Returned coordinates are
+            always at 96 ppi.
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
          dimensions
     """
 
-    svg = svgelements.SVG.parse(file, width=default_width, height=default_height)
+    svg = _parse_svg(file, default_width, default_height, ppi)
     document = Document(metadata=_extract_metadata_from_element(svg, False))
 
     # non-group top level elements are loaded in layer 1
     paths, metadata = _extract_paths(svg, False)
-    lc = _flattened_paths_to_line_collection(paths, quantization, simplify, parallel, metadata)
+    lc = _flattened_paths_to_line_collection(
+        paths, quantization, simplify, parallel, metadata, keep_points=keep_points
+    )
     if not lc.is_empty():
         document.add(lc, 1)
         document.layers[1].metadata = lc.metadata
@@ -554,7 +650,7 @@ def read_multilayer_svg(
 
         paths, metadata = _extract_paths(g, True)
         lc = _flattened_paths_to_line_collection(
-            paths, quantization, simplify, parallel, metadata
+            paths, quantization, simplify, parallel, metadata, keep_points=keep_points
         )
 
         if not lc.is_empty():
@@ -622,7 +718,7 @@ def read_multilayer_svg(
 
 
 def read_svg_by_attributes(
-    file: str | TextIO,
+    file: str | TextIO | BinaryIO,
     attributes: Iterable[str],
     quantization: float,
     crop: bool = True,
@@ -630,6 +726,9 @@ def read_svg_by_attributes(
     parallel: bool = False,
     default_width: float | None = None,
     default_height: float | None = None,
+    *,
+    keep_points: bool = False,
+    ppi: float = UNITS["in"],
 ) -> Document:
     """Read an SVG file by sorting geometries by unique combination of provided attributes.
 
@@ -654,18 +753,23 @@ def read_svg_by_attributes(
         default_width: default width if not provided by SVG or if a percent width is provided
         default_height: default height if not provided by SVG or if a percent height is
             provided
+        keep_points: if ``True``, preserve zero-length paths as two-point lines with identical
+            ends ``[p, p]`` instead of discarding them
+        ppi: source pixels per inch (default: 96), e.g. 72 for Adobe Illustrator.
+            Lengths in pt or pc are only supported at 96 ppi. Returned coordinates are
+            always at 96 ppi.
 
     Returns:
          :class:`Document` instance with the imported geometries and its page size set the SVG
          dimensions
     """
 
-    svg = svgelements.SVG.parse(file, width=default_width, height=default_height)
+    svg = _parse_svg(file, default_width, default_height, ppi)
     document = Document(metadata=_extract_metadata_from_element(svg, False))
 
     for paths, metadata in _extract_paths_by_attributes(svg, attributes):
         lc = _flattened_paths_to_line_collection(
-            paths, quantization, simplify, parallel, metadata
+            paths, quantization, simplify, parallel, metadata, keep_points=keep_points
         )
 
         if not lc.is_empty():
@@ -725,9 +829,10 @@ def write_svg(
 ) -> None:
     """Create an SVG from a :py:class:`Document` instance.
 
-    If no page size is provided (or (0, 0) is passed), the SVG generated has bounds tightly
-    fitted around the geometries. Otherwise, the provided size (in pixel) is used. The width
-    and height is capped to a minimum of 1 pixel.
+    The page size (in pixel) is ``page_size`` if provided, or the document's page size
+    otherwise. If neither is set, or if the resulting page size is (0, 0), the SVG generated
+    has bounds tightly fitted around the geometries. The width and height is capped to a
+    minimum of 1 pixel.
 
     By default, no translation is applied on the geometry. If `center=True`, geometries are
     moved to the center of the page.
@@ -756,7 +861,8 @@ def write_svg(
     ``show pen_up`` argument.
 
     Args:
-        output: text-mode IO stream where SVG code will be written
+        output: text-mode IO stream where SVG code will be written (files must be opened with
+            ``encoding="utf-8"``, which is the encoding declared in the SVG)
         document: geometries to be written
         page_size: if provided, overrides document.page_size
         center: center geometries on page before export
@@ -777,12 +883,11 @@ def write_svg(
         bounds = (0, 0, 1, 1)
 
     tight_size = (bounds[2] - bounds[0], bounds[3] - bounds[1])
-    if page_size:
-        # (0, 0) stands for a tight fit (e.g. `write --page-size tight`), not an actual size
-        tight = page_size == (0.0, 0.0)
-        size = tight_size if tight else page_size
-    elif document.page_size:
-        size = document.page_size
+    if not page_size:
+        page_size = document.page_size
+    # (0, 0) stands for a tight fit (e.g. `write --page-size tight`), not an actual size
+    if page_size and page_size != (0.0, 0.0):
+        size = page_size
         tight = False
     else:
         size = tight_size

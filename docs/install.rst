@@ -61,6 +61,8 @@ Verifying the installation
   vpype random show
 
 
+.. _install_plugins:
+
 Installing plug-ins
 ===================
 
@@ -68,7 +70,11 @@ Installing plug-ins
 
   uv tool install --python 3.14 "vpype[all]" --with vpype-gcode --with hatched
 
-Always list all the plug-ins you need, as the ones which are not listed are removed. This replaces the ``pipx inject`` command mentioned in the documentation of some plug-ins.
+Always list all the plug-ins you need, as the ones which are not listed are removed. This replaces the ``pipx inject`` command mentioned in the documentation of some plug-ins. To check which plug-ins are currently installed, use ``uv tool list --show-with``.
+
+Plug-ins which are not published on PyPI can be installed from their repository::
+
+  uv tool install --python 3.14 "vpype[all]" --with git+https://github.com/USER/PLUGIN
 
 
 Raspberry Pi

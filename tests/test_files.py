@@ -6,6 +6,8 @@ import difflib
 import io
 import os
 import re
+import subprocess
+import sys
 
 import click
 import numpy as np
@@ -101,6 +103,26 @@ def test_write_is_idempotent(runner, path, tmp_path):  # pragma: no cover
             </g>""",
             0,
         ),
+        ('<circle cx="500" cy="500" r="40" stroke="red" stroke-opacity="0" fill="none"/>', 0),
+        ('<circle cx="500" cy="500" r="40" style="stroke:#f000;fill:rgba(0,0,0,0)"/>', 0),
+        ('<circle cx="500" cy="500" r="40" stroke="rgb(1 2 3 / 0)" fill="none"/>', 0),
+        ('<circle cx="500" cy="500" r="40" stroke="none" fill="rgb(1 2 3 / 0%)"/>', 0),
+        ('<circle cx="500" cy="500" r="40" fill="transparent"/>', 0),
+        ('<circle cx="500" cy="500" r="40" opacity="0"/>', 0),
+        ('<g style="opacity:0"><circle cx="500" cy="500" r="40" stroke="red"/></g>', 0),
+        ('<line x2="40" stroke="red" stroke-opacity="0"/>', 0),
+        ('<circle cx="500" cy="500" r="40" stroke="red" stroke-opacity="0" fill="blue"/>', 1),
+        ('<circle cx="500" cy="500" r="40" stroke="red" fill="blue" fill-opacity="0"/>', 1),
+        ('<circle cx="500" cy="500" r="40" stroke="red" stroke-opacity="0"/>', 1),
+        (
+            '<circle cx="500" cy="500" r="40" stroke="#ff000001" fill="none"/>',
+            1,
+        ),
+        ('<circle cx="500" cy="500" r="40" opacity="0.5"/>', 1),
+        ('<circle cx="500" cy="500" r="40" opacity="invalid"/>', 1),
+        ('<circle cx="500" cy="500" r="40" stroke="none" fill="none"/>', 1),
+        ('<text x="500" y="500">Hello</text><circle cx="500" cy="500" r="40"/>', 1),
+        ('<circle cx="500" cy="500" r="40" fill="none"/>', 1),
     ],
 )
 def test_read_svg_visibility(svg_content, line_count, tmp_path):
@@ -113,6 +135,9 @@ def test_read_svg_visibility(svg_content, line_count, tmp_path):
     path = _write_svg_file(tmp_path, svg)
     lc, _, _ = vp.read_svg(path, 1.0)
     assert len(lc) == line_count
+    assert sum(map(len, vp.read_multilayer_svg(path, 1.0).layers.values())) == line_count
+    doc = vp.read_svg_by_attributes(path, ["stroke"], 1.0)
+    assert sum(map(len, doc.layers.values())) == line_count
 
 
 DEFAULT_WIDTH = 666
@@ -160,6 +185,68 @@ def test_read_with_viewbox(tmp_path):
     assert height == 100
     assert len(lc) == 1
     assert np.all(np.isclose(lc[0], np.array([0, 100 + 100j])))
+
+
+@pytest.mark.parametrize("mode", ["", "--single-layer", "--attr stroke"])
+def test_read_ppi(tmp_path, mode):
+    path = _write_svg_file(
+        tmp_path,
+        '<svg width="72px" height="1in">'
+        '<line x1="6.35mm" y1="18" x2="108" y2="18" stroke="red" stroke-width="1.5"/>'
+        "</svg>",
+    )
+
+    # At 72 ppi this page is a square. Crop at its right edge, not at the 72 px mark.
+    doc = vpype_cli.execute(f"read {mode} --ppi 72 '{path}'")
+    assert doc.page_size == pytest.approx((96, 96))
+    assert doc[1][0] == pytest.approx([24 + 24j, 96 + 24j])
+    assert doc[1].property(vp.METADATA_FIELD_PEN_WIDTH) == pytest.approx(2)
+
+
+def test_read_ppi_viewbox_only():
+    """Illustrator may leave out the width and height."""
+    svg = io.StringIO('<svg viewBox="0 0 72 144"><path d="M0 0L36 72"/></svg>')
+    lines, width, height = vp.read_svg(svg, quantization=0.1, ppi=72)
+    assert (width, height) == pytest.approx((96, 192))
+    assert lines[0] == pytest.approx([0, 48 + 96j])
+
+
+def test_read_ppi_css_translation():
+    svg = io.StringIO(
+        '<svg width="72px" height="72px">'
+        '<path d="M0 18H36" style="transform:translate(0.125in, 0px)"/>'
+        "</svg>"
+    )
+    lines, _, _ = vp.read_svg(svg, quantization=0.1, ppi=72)
+    assert lines[0] == pytest.approx([12 + 24j, 60 + 24j])
+
+
+def test_read_ppi_display_size(tmp_path):
+    path = _write_svg_file(
+        tmp_path,
+        '<svg viewBox="0 0 72 144"><path d="M0 0L72 144"/></svg>',
+    )
+
+    doc = vpype_cli.execute(f"read --ppi 72 --display-size 1inx2in '{path}'")
+    assert doc.page_size == pytest.approx((96, 192))
+    assert doc[1][0] == pytest.approx([0, 96 + 192j])
+
+
+def test_read_ppi_preserve_aspect_ratio():
+    svg = io.StringIO(
+        '<svg width="7.2e1px" height="72px" viewBox="0 0 72 36" '
+        'preserveAspectRatio="xMaxYMax meet"><path d="M0 0L72 36"/></svg>'
+    )
+    lines, width, height = vp.read_svg(svg, quantization=0.1, ppi=72)
+    assert (width, height) == pytest.approx((96, 96))
+    assert lines[0] == pytest.approx([48j, 96 + 96j])
+
+
+@pytest.mark.parametrize("ppi", ["0", "-1", "inf", "nan"])
+def test_read_invalid_ppi(runner, ppi):
+    result = runner.invoke(cli, ["read", "--ppi", ppi, "-"], input="<svg/>")
+    assert result.exit_code == 2
+    assert "positive finite" in result.output
 
 
 def test_read_stdin(runner):
@@ -447,6 +534,85 @@ def test_read_color_only_when_specified(tmp_path, attribs, expected):
     assert lc.metadata.get(vp.METADATA_FIELD_COLOR) == expected
 
 
+@pytest.mark.parametrize(
+    "dot",
+    [
+        '<path d="M26.5,28.5H26.5V28.5"/>',
+        '<polyline points="26.5,28.5 26.5,28.5"/>',
+        '<polygon points="26.5,28.5 26.5,28.5 26.5,28.5"/>',
+        '<path d="M26.5,28.5 Q26.5,28.5 26.5,28.5"/>',
+    ],
+)
+def test_read_keep_points(tmp_path, dot):
+    path = _write_svg_file(
+        tmp_path,
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
+        f'<g fill="none" stroke="black" stroke-width="1">{dot}</g>'
+        '<path d="M10,10 M20,20" fill="none" stroke="black" stroke-width="1"/>'
+        "</svg>",
+    )
+
+    lc_default, _, _ = vp.read_svg(path, quantization=0.1, crop=False)
+    assert len(lc_default) == 0
+
+    lc_keep, _, _ = vp.read_svg(path, quantization=0.1, crop=False, keep_points=True)
+    assert len(lc_keep) == 1
+    assert np.array_equal(lc_keep[0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+    doc_default = vp.read_multilayer_svg(path, quantization=0.1, crop=False)
+    assert doc_default.is_empty()
+
+    doc_keep = vp.read_multilayer_svg(path, quantization=0.1, crop=False, keep_points=True)
+    assert len(doc_keep.layers[1]) == 1
+    assert np.array_equal(doc_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+    doc_attr_default = vp.read_svg_by_attributes(
+        path, attributes=["stroke"], quantization=0.1, crop=False
+    )
+    assert doc_attr_default.is_empty()
+
+    doc_attr_keep = vp.read_svg_by_attributes(
+        path, attributes=["stroke"], quantization=0.1, crop=False, keep_points=True
+    )
+    assert len(doc_attr_keep.layers[1]) == 1
+    assert np.array_equal(doc_attr_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+    cli_default = vpype_cli.execute(f"read --no-crop '{path}'")
+    assert cli_default.is_empty()
+
+    cli_keep = vpype_cli.execute(f"read --keep-points --no-crop '{path}'")
+    assert len(cli_keep.layers[1]) == 1
+    assert np.array_equal(cli_keep.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+    cli_single = vpype_cli.execute(f"read --single-layer --keep-points --no-crop '{path}'")
+    assert len(cli_single.layers[1]) == 1
+    assert np.array_equal(cli_single.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+    cli_attr = vpype_cli.execute(f"read --attr stroke --keep-points --no-crop '{path}'")
+    assert len(cli_attr.layers[1]) == 1
+    assert np.array_equal(cli_attr.layers[1][0], [26.5 + 28.5j, 26.5 + 28.5j])
+
+
+@pytest.mark.parametrize("keep_points", [False, True])
+@pytest.mark.parametrize("simplify", [False, True])
+@pytest.mark.parametrize(
+    "path_data",
+    ["M10,10 C10.15,10 10,10.15 10,10", "M10,10 C10.2,10 10.2,10 10,10"],
+)
+def test_read_small_closed_curve(tmp_path, path_data, simplify, keep_points):
+    """Closed curves smaller than the quantization are not zero-length paths."""
+    path = _write_svg_file(
+        tmp_path,
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
+        f'<path d="{path_data}"/></svg>',
+    )
+    lc, _, _ = vp.read_svg(
+        path, quantization=0.4, simplify=simplify, crop=False, keep_points=keep_points
+    )
+    assert len(lc) == 1
+    assert np.array_equal(lc[0], [10 + 10j, 10 + 10j])
+
+
 def test_read_layer_assumes_single_layer(caplog):
     test_file = TEST_FILE_DIRECTORY / "misc" / "multilayer.svg"
     doc = vpype_cli.execute(f"read --layer 2 '{test_file}'", global_opt="-vv")
@@ -528,7 +694,7 @@ def test_read_single_layer_sets_source_properties():
 
 def test_read_stdin_sets_source_properties(monkeypatch):
     test_file = TEST_FILE_DIRECTORY / "misc" / "multilayer.svg"
-    monkeypatch.setattr("sys.stdin", io.StringIO(test_file.read_text()))
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(test_file.read_bytes())))
 
     doc = vpype_cli.execute("read -")
     assert vp.METADATA_FIELD_SOURCE not in doc.metadata
@@ -537,7 +703,7 @@ def test_read_stdin_sets_source_properties(monkeypatch):
 
 def test_read_single_layer_stdin_sets_source_properties(monkeypatch):
     test_file = TEST_FILE_DIRECTORY / "misc" / "multilayer.svg"
-    monkeypatch.setattr("sys.stdin", io.StringIO(test_file.read_text()))
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(test_file.read_bytes())))
 
     doc = vpype_cli.execute("read -l1 -")
     assert vp.METADATA_FIELD_SOURCE not in doc.metadata
@@ -547,11 +713,74 @@ def test_read_single_layer_stdin_sets_source_properties(monkeypatch):
 
 def test_read_by_attr_stdin_sets_source_properties(monkeypatch):
     test_file = TEST_FILE_DIRECTORY / "misc" / "multilayer.svg"
-    monkeypatch.setattr("sys.stdin", io.StringIO(test_file.read_text()))
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(test_file.read_bytes())))
 
     doc = vpype_cli.execute("read -a stroke -a fill -")
     assert vp.METADATA_FIELD_SOURCE not in doc.metadata
     assert doc.sources == set()
+
+
+def test_write_layer_label_help_example(runner, capsys):
+    """The `--layer-label` example of `write --help` must work as is."""
+    help_text = runner.invoke(cli, "write --help").output
+    label = re.search(r'--layer-label "(.*)"', help_text)[1]
+
+    vpype_cli.execute(f'line -l 3 0 0 10 10 write --layer-label "{label}" -f svg -')
+    assert 'inkscape:label="Pen 3"' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["output", "output.dxf"])
+def test_write_unknown_format_error(runner, tmp_path, name):
+    first, second = tmp_path / name, tmp_path / "output.svg"
+    res = runner.invoke(
+        cli, ["line", "0", "0", "1cm", "1cm", "write", str(first), "write", str(second)]
+    )
+
+    assert res.exit_code == 2
+    assert "format could not be inferred or format unknown" in " ".join(res.stderr.split())
+    assert list(tmp_path.iterdir()) == []  # the pipeline stops there
+
+
+def test_write_non_ascii_layer_name(tmp_path):
+    path = tmp_path / "output.svg"
+    vpype_cli.execute(f"line 0 0 10 10 name 'Größe 線' write '{path}'")
+
+    assert 'inkscape:label="Größe 線"' in path.read_text(encoding="utf-8")
+    assert vpype_cli.execute(f"read '{path}'").layers[1].property("vp_name") == "Größe 線"
+
+
+def test_write_read_non_ascii_pipe(tmp_path):
+    """Piping must not depend on the encoding of the standard streams."""
+    path = tmp_path / "output.svg"
+    env = {**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"}
+    vpype_cmd = [sys.executable, "-m", "vpype_cli"]
+
+    svg = subprocess.run(
+        [*vpype_cmd, *"line 0 0 10 10 name Größe-Á-線 write -f svg -".split()],
+        env=env,
+        stdout=subprocess.PIPE,
+        check=True,
+    ).stdout
+    assert 'inkscape:label="Größe-Á-線"' in svg.decode("utf-8")
+
+    subprocess.run(
+        [*vpype_cmd, "read", "-", "write", str(path)], env=env, input=svg, check=True
+    )
+    assert vpype_cli.execute(f"read '{path}'").layers[1].property("vp_name") == "Größe-Á-線"
+
+
+def test_read_stdin_declared_encoding(monkeypatch):
+    svg = """<?xml version="1.0" encoding="ISO-8859-1"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+  <g inkscape:groupmode="layer" inkscape:label="Größe">
+    <line x1="0" y1="0" x2="10" y2="10" stroke="black"/>
+  </g>
+</svg>"""
+    stdin = io.TextIOWrapper(io.BytesIO(svg.encode("latin-1")), encoding="utf-8")
+    monkeypatch.setattr("sys.stdin", stdin)
+
+    assert vpype_cli.execute("read -").layers[1].property("vp_name") == "Größe"
 
 
 def test_write_set_date(capsys):
@@ -566,6 +795,16 @@ def test_write_dont_set_date(capsys):
     assert "<dc:date>" not in output
 
 
+@pytest.mark.parametrize("page_size", ["300x200", "200x300"])
+def test_write_landscape(capsys, page_size):
+    """`write --landscape` rotates the provided page size only if it is in portrait"""
+    vpype_cli.execute(f"line 0 0 10 10 write -p {page_size} --landscape -f svg -")
+    svg = io.StringIO(capsys.readouterr().out)
+    doc = vp.read_multilayer_svg(svg, quantization=0.1)
+
+    assert doc.page_size == pytest.approx((300, 200), abs=1e-3)
+
+
 @pytest.mark.parametrize("page_size_cmd", ["", "pagesize a4"])
 def test_write_page_size_tight(capsys, page_size_cmd):
     """`write --page-size tight` fits the SVG to the geometries, overriding the page size"""
@@ -575,6 +814,23 @@ def test_write_page_size_tight(capsys, page_size_cmd):
 
     assert doc.page_size == pytest.approx((300, 150), abs=1e-3)
     assert doc.bounds() == pytest.approx((0, 0, 300, 150), abs=1e-3)
+
+
+@pytest.mark.parametrize(
+    ("write_args", "page_size", "bounds"),
+    [
+        ("", (300, 150), (0, 0, 300, 150)),
+        ("-p 400x500", (400, 500), (100, 200, 400, 350)),
+    ],
+)
+def test_write_after_pagesize_tight(capsys, write_args, page_size, bounds):
+    """`pagesize tight` has the same effect as `write -p tight`, unless overridden"""
+    vpype_cli.execute(f"rect 100 200 300 150 pagesize tight write {write_args} -f svg -")
+    svg = io.StringIO(capsys.readouterr().out)
+    doc = vp.read_multilayer_svg(svg, quantization=0.1, crop=False)
+
+    assert doc.page_size == pytest.approx(page_size, abs=1e-3)
+    assert doc.bounds() == pytest.approx(bounds, abs=1e-3)
 
 
 _PAGE_SIZE_EXAMPLES = [
@@ -683,6 +939,24 @@ def test_read_svg_by_attributes_default_page_size(
     )
 
     assert doc.page_size == pytest.approx(target)
+
+
+@pytest.mark.parametrize(
+    "target",
+    ['<line id="t" x1="0" y1="0" x2="5" y2="5"/>', '<g id="t"><path d="M0,0 L5,5"/></g>'],
+)
+def test_read_top_level_use(target):
+    svg = f"""<?xml version="1.0"?><svg width="500" height="300"
+       xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+       <defs>{target}</defs>
+       <use xlink:href="#t" x="10"/>
+       <g id="layer2"><use xlink:href="#t" x="20"/></g>
+    </svg>"""
+
+    doc = vp.read_multilayer_svg(io.StringIO(svg), 0.4)
+    assert doc.ids() == {1, 2}
+    assert [line.tolist() for line in doc.layers[1]] == [[10, 15 + 5j]]
+    assert [line.tolist() for line in doc.layers[2]] == [[20, 25 + 5j]]
 
 
 def test_read_layer_id_extraction():

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import math
-
 import numpy as np
+import shapely
+from shapely import Polygon
 
 __all__ = ["line_length", "is_closed", "interpolate", "crop_half_plane", "crop", "reloop"]
 
@@ -26,21 +26,22 @@ def is_closed(line: np.ndarray, tolerance: float) -> bool:
 
 
 def interpolate(line: np.ndarray, step: float) -> np.ndarray:
-    """Compute a linearly interpolated version of `line` with segments of `step` length or
-    less.
+    """Divide the segments of `line` so that none is longer than `step`.
+
+    Each segment longer than `step` is divided into equal parts. The existing points are kept,
+    so the shape of the line does not change.
 
     Args:
         line: 1D array of complex
-        step: maximum length of interpolated segment
+        step: maximum length of the resulting segments
 
     Returns:
         interpolated 1D array of complex
     """
 
-    curv_absc = np.cumsum(np.hstack([0, np.abs(np.diff(line))]))
-    return np.interp(
-        np.linspace(0, curv_absc[-1], 1 + math.ceil(curv_absc[-1] / step)), curv_absc, line
-    )
+    counts = np.maximum(1, np.ceil(np.abs(np.diff(line)) / step)).astype(int)
+    indices = np.hstack([0, np.cumsum(counts)])
+    return np.interp(np.arange(indices[-1] + 1), indices, line)
 
 
 def _interpolate_crop(start: complex, stop: complex, loc: float, axis: int) -> complex:
@@ -167,6 +168,40 @@ def crop(line: np.ndarray, x1: float, y1: float, x2: float, y2: float) -> list[n
     line_list = _crop_half_plane_mult(line_list, x2, axis=0, keep_smaller=True)
     line_list = _crop_half_plane_mult(line_list, y1, axis=1, keep_smaller=False)
     return _crop_half_plane_mult(line_list, y2, axis=1, keep_smaller=True)
+
+
+def _crop_convex(line: np.ndarray, area: Polygon) -> list[np.ndarray]:
+    """Crop a line to a convex area.
+
+    Segments are processed one by one, because Shapely's intersection of a whole geometry also
+    splits lines where they cross and removes overlapping segments.
+    """
+    segments = shapely.linestrings(
+        np.column_stack([line[:-1], line[1:]]).view(dtype=float).reshape(-1, 2, 2)
+    )
+    covered = shapely.covers(area, segments)
+    if covered.all():
+        return [line]
+
+    segments[~covered] = shapely.intersection(segments[~covered], area)
+
+    result: list[list[complex]] = []
+    for i in np.flatnonzero(~shapely.is_empty(segments)):
+        start, stop = line[i], line[i + 1]
+        if not covered[i]:
+            points = shapely.get_coordinates(segments[i]).view(dtype=complex).reshape(-1)
+            # keep the points closest to each end: the intersection may have several parts
+            start = points[np.argmin(np.abs(points - start))]
+            stop = points[np.argmin(np.abs(points - stop))]
+            if start == stop:
+                continue  # the segment only touches the area
+
+        if result and result[-1][-1] == start == line[i]:
+            result[-1].append(stop)
+        else:
+            result.append([start, stop])
+
+    return [np.array(points) for points in result]
 
 
 def reloop(line: np.ndarray, loc: int | None = None) -> np.ndarray:

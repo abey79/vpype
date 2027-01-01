@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 
 import vpype_cli
 
-from .conftest import set_current_directory
 from .utils import TESTS_DIRECTORY
 
 TEST_VPY_DIR = TESTS_DIRECTORY / "data" / "test_vpy"
@@ -38,6 +39,6 @@ def test_reference_output_fail(reference_svg, runner):
     [pytest.param(path, id=path.stem) for path in TEST_VPY_DIR.glob("*.vpy")],
 )
 def test_reference_output_vpy(vpy_path, reference_svg, runner):
-    with reference_svg() as path, set_current_directory(TEST_VPY_DIR):
+    with reference_svg() as path, contextlib.chdir(TEST_VPY_DIR):
         res = runner.invoke(vpype_cli.cli, f"-I '{vpy_path}' write --dont-set-date '{path}'")
         assert res.exit_code == 0

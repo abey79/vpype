@@ -213,7 +213,8 @@ def _substitute_expressions(
 
 def _glob(files: str) -> list[pathlib.Path]:
     return [
-        pathlib.Path(file) for file in glob.glob(os.path.expandvars(os.path.expanduser(files)))
+        pathlib.Path(file)
+        for file in glob.glob(os.path.expandvars(os.path.expanduser(files)), recursive=True)
     ]
 
 

@@ -284,6 +284,9 @@ def test_hpgl_info_quiet(runner, simple_printer_config):
         [(15, 10), "simple"],
         [(20, 30), "simple_big"],
         [(30, 20), "simple_big"],
+        [(10.9, 14.1), "simple"],
+        [(14.1, 10.9), "simple"],
+        [(11.1, 15), None],
         [None, None],
     ],
 )
@@ -339,6 +342,45 @@ def test_hpgl_paper_size_inference(runner):
     )
 
 
+@pytest.mark.parametrize("landscape", [False, True])
+@pytest.mark.parametrize("page_size", ["a4", "a3", "letter", "tabloid"])
+def test_hpgl_paper_size_inference_from_svg(runner, tmp_path, page_size, landscape):
+    """Page sizes must still be recognized after a round trip through an SVG file."""
+    svg_path = str(tmp_path / "input.svg")
+    hpgl_path = tmp_path / "output.hpgl"
+    expected_path = tmp_path / "expected.hpgl"
+    orientation = ["--landscape"] if landscape else []
+
+    res = runner.invoke(
+        cli,
+        ["line", "5cm", "5cm", "10cm", "12cm", "pagesize", *orientation, page_size]
+        + ["write", svg_path, "write", "-q", "-d", "hp7475a", str(expected_path)],
+    )
+    assert res.exit_code == 0
+
+    res = runner.invoke(
+        cli, ["read", svg_path, "write", "-q", "-d", "hp7475a", str(hpgl_path)]
+    )
+    assert res.exit_code == 0
+    assert hpgl_path.read_text() == expected_path.read_text()
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "expected_name"),
+    [
+        ("210mm", "297mm", "a4"),
+        ("595pt", "842pt", "a4"),
+        ("842pt", "1191pt", "a3"),
+        ("794px", "1123px", "a4"),
+        ("200mm", "297mm", None),
+    ],
+)
+def test_hpgl_paper_config_from_svg_size(width, height, expected_name):
+    page_size = (vp.convert_length(width), vp.convert_length(height))
+    pc = vp.config_manager.get_plotter_config("hp7475a").paper_config_from_size(page_size)
+    assert (pc.name if pc else None) == expected_name
+
+
 def test_hpgl_paper_size_inference_default_device(runner, tmp_path):
     config_file = tmp_path / "config.toml"
     config_file.write_text("[command.write]\ndefault_hpgl_device = 'hp7475a'\n")
@@ -357,8 +399,9 @@ def test_hpgl_paper_size_inference_default_device(runner, tmp_path):
 def test_hpgl_paper_size_inference_fail(runner):
     res = runner.invoke(cli, "rect 5cm 5cm 5cm 5cm pagesize a6 write -f hpgl -d hp7475a -")
 
-    assert res.exit_code == 0  # this should probably be non-zero, see #131
+    assert res.exit_code == 2
     assert res.stdout.strip() == ""
+    assert "plotter page size could not be inferred" in " ".join(res.stderr.split())
 
 
 @pytest.mark.parametrize(

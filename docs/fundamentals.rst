@@ -639,6 +639,8 @@ The command file can then be loaded as an argument using the `-I` or `--include`
 
   $ vpype -I command_file.vpy
 
+Command files must be encoded in UTF-8.
+
 Regular arguments and command files can be mixed in any combination::
 
   $ vpype -I generate_lines.vpy write -p a4 -c output.svg

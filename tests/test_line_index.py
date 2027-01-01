@@ -36,3 +36,17 @@ def test_empty_lines():
     idx = LineIndex(LineCollection())
     with pytest.raises(RuntimeError):
         idx.pop_front()
+
+
+def test_find_best_join_keeps_angle_limit_after_reindex():
+    idx = LineIndex(LineCollection([[0, 10j]] * 61), reverse=True)
+    for i in range(32):
+        idx.pop(i)
+
+    # All endpoints are still indexed, but most belong to removed lines.
+    line = np.array([-10, 0], dtype=complex)
+    join = idx._find_best_join(line, 0.2, prepend=False, flip=False, max_angle=np.radians(10))
+
+    assert len(idx.lines) == 29  # the search compacted the index
+    assert join == (None, False)
+    assert idx._find_best_join(line, 0.2, prepend=False, flip=False) == (0, False)

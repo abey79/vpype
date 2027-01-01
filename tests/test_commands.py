@@ -60,6 +60,7 @@ MINIMAL_COMMANDS = [
     Command("random linesort"),  # make sure there is something sort
     Command("linemerge"),
     Command("linesimplify"),
+    Command("interpolate"),
     Command("multipass"),
     Command("reloop"),
     Command("lmove 1 new", preserves_metadata=False),
@@ -357,6 +358,33 @@ def test_scaleto_fit(runner):
     assert not data[1].bounds_within(0, 0, 20 * CM, 10 * CM)
 
 
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        ("line 0 0 10cm 0 scaleto -o 0 0 20cm 5cm", [0, 20 * CM]),
+        ("line 0 0 0 10cm scaleto -o 0 0 5cm 20cm", [0, 20j * CM]),
+        ("line 0 0 10cm 0 scaleto --fit-dimensions -o 0 0 20cm 5cm", [0, 20 * CM]),
+        ("line 1cm 1cm 1cm 1cm scaleto 20cm 5cm", [(1 + 1j) * CM, (1 + 1j) * CM]),
+        # the origin still applies along the axis without extent
+        ("line 0 1cm 10cm 1cm scaleto -o 0 0 20cm 5cm", [2j * CM, (20 + 2j) * CM]),
+        (
+            "line 0 1cm 10cm 1cm scaleto --fit-dimensions -o 0 0 20cm 5cm",
+            [1j * CM, (20 + 1j) * CM],
+        ),
+        # the rotations leave a tiny, non-zero height
+        (
+            "line 0 0 10cm 0 rotate 30 rotate -- -30 scaleto --fit-dimensions 20cm 5cm",
+            [-5 * CM, 15 * CM],
+        ),
+    ],
+)
+def test_scaleto_flat_geometries(args, expected):
+    """Straight lines are scaled along their only dimension, and dots are unchanged."""
+    doc = vpype_cli.execute(args)
+    assert len(doc.layers[1]) == 1
+    assert doc.layers[1][0] == pytest.approx(np.array(expected))
+
+
 def test_crop_cm(runner):
     res = runner.invoke(cli, "random -n 100 -a 10cm 10cm crop 2cm 2cm 8cm 8cm dbsample dbdump")
     data = DebugData.load(res.output)
@@ -517,6 +545,26 @@ def test_linesort_result(runner, opt, expected):
     assert data.pen_up_length == pytest.approx(expected)
 
 
+def test_linesort_two_opt_no_flip():
+    doc = execute(
+        "line 20 0 30 0 line 10 0 20 0 line 30 0 40 0 line 0 0 10 0 "
+        "linesort --no-flip --two-opt"
+    )
+    assert [line.tolist() for line in doc.layers[1]] == [[0, 10], [10, 20], [20, 30], [30, 40]]
+
+
+def test_linesort_two_opt_no_flip_preserves_direction():
+    doc = execute("random -n 50", global_opt="-s 0")
+    greedy = execute("linesort --no-flip", doc)
+    two_opt = execute("linesort --no-flip --two-opt", doc)
+
+    def _lines(document):
+        return sorted(str(line.tolist()) for line in document.layers[1])
+
+    assert _lines(two_opt) == _lines(doc)
+    assert two_opt.pen_up_length() < greedy.pen_up_length()
+
+
 def test_linesort_reject_bad_opt(runner):
     res = runner.invoke(
         cli,
@@ -619,6 +667,26 @@ def test_layout_tight():
     assert doc.page_size == pytest.approx((4 * CM, 5 * CM))
 
 
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize(
+    ("line", "args", "expected", "page_size"),
+    [
+        ("5 0 5 100", "tight", [10 + 10j, 10 + 110j], (20, 120)),
+        ("0 5 100 5", "tight", [10 + 10j, 110 + 10j], (120, 20)),
+        ("5 5 5 5", "tight", [10 + 10j, 10 + 10j], (20, 20)),
+        # the rotations leave a tiny, non-zero width
+        ("5 0 5 100 rotate 30 rotate -- -30", "tight", [10 + 10j, 10 + 110j], (20, 120)),
+        ("5 0 5 100", "200x300", [100 + 10j, 100 + 290j], (200, 300)),
+        ("0 5 100 5", "200x300", [10 + 150j, 190 + 150j], (200, 300)),
+        ("5 5 5 5", "200x300", [100 + 150j, 100 + 150j], (200, 300)),
+    ],
+)
+def test_layout_fit_to_margins_zero_size(line, args, expected, page_size):
+    doc = vpype_cli.execute(f"line {line} layout -m 10 {args}")
+    assert doc.layers[1][0] == pytest.approx(np.array(expected))
+    assert doc.page_size == pytest.approx(page_size)
+
+
 def test_layout_no_bbox():
     doc = vpype_cli.execute("pagesize 10x10cm rect 0 0 1cm 1cm layout --no-bbox 30x30cm")
     assert doc.page_size == pytest.approx((30 * CM, 30 * CM))
@@ -640,6 +708,29 @@ def test_layout_empty():
 
     doc = vpype_cli.execute("pagesize 10x12cm layout tight")
     assert doc.page_size == pytest.approx((10 * CM, 12 * CM))
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        "MultiLineString([[(0, 1), (10, 11), (20, 5)], [(1, 2), (3, 4)]])",
+        "[np.array([[0.0, 1.0], [10.0, 11.0], [20.0, 5.0]]), np.array([[1, 2], [3, 4]])]",
+        "[np.array([1j, 10 + 11j, 20 + 5j]), np.array([[1 + 2j], [3 + 4j]])]",
+        "[[1j, 10 + 11j, 20 + 5j], LineString([(1, 2), (3, 4)])]",
+        "vp.LineCollection([[1j, 10 + 11j, 20 + 5j], [1 + 2j, 3 + 4j]])",
+    ],
+)
+def test_script(tmp_path, lines):
+    path = tmp_path / "script.py"
+    path.write_text(
+        "import numpy as np\n"
+        "import vpype as vp\n"
+        "from shapely.geometry import LineString, MultiLineString\n"
+        f"def generate():\n    return {lines}\n"
+    )
+
+    doc = execute(f"script '{path}'")
+    assert doc.layers[1] == vp.LineCollection([[1j, 10 + 11j, 20 + 5j], [1 + 2j, 3 + 4j]])
 
 
 @pytest.mark.parametrize("font_name", vp.FONT_NAMES)
@@ -834,6 +925,28 @@ def test_splitdist(lines, expected_layer_count):
     assert len(doc.layers) == expected_layer_count
 
 
+@pytest.mark.parametrize(
+    ("line_lengths", "expected_layers"),
+    [
+        ([4, 4, 4], [[4, 4], [4]]),
+        ([4, 6, 1], [[4, 6], [1]]),
+        ([4, 20, 4, 4], [[4], [20], [4, 4]]),  # lines longer than the distance are kept whole
+    ],
+)
+def test_splitdist_max_length(line_lengths, expected_layers):
+    lines = " ".join(f"line 0 0 {length} 0" for length in line_lengths)
+    doc = vpype_cli.execute(f"{lines} splitdist 10")
+
+    layers = [[vp.line_length(line) for line in layer] for layer in doc.layers.values()]
+    assert layers == expected_layers
+
+
+def test_splitdist_rounding():
+    doc = vpype_cli.execute("begin grid 20 1 line 0 0 1mm 0 end splitdist 1cm")
+
+    assert [len(layer) for layer in doc.layers.values()] == [10, 10]
+
+
 def test_splitdist_ignore_layer():
     doc = vpype_cli.execute("line 0 0 0 2cm line -l 2 0 2cm 2cm 2cm splitdist -l 1 1cm")
 
@@ -880,6 +993,7 @@ def test_stat_units(runner, cmd, expected):
         ("random -n 3 squiggles -q 0", "period and quantization must be greater than zero"),
         ("random -n 3 linesimplify -t -1", "tolerance must not be negative"),
         ("random -n -1", "count must not be negative"),
+        ("random -n 3 interpolate -m 0", "maximum length must be greater than zero"),
     ],
 )
 def test_invalid_numeric_values_report_clean_error(runner, cmd, message):
@@ -887,3 +1001,18 @@ def test_invalid_numeric_values_report_clean_error(runner, cmd, message):
     assert result.exit_code != 0
     assert message in result.output
     assert not isinstance(result.exception, (ZeroDivisionError, ValueError))
+
+
+@pytest.mark.parametrize(
+    "cmd", ["interpolate --max-length 2", "squiggles --amplitude 0 --quantization 2"]
+)
+def test_interpolation_keeps_corners_and_dots(cmd):
+    square = [0, 3, 3 + 3j, 3j, 0]
+    dot = [5 + 5j, 5 + 5j]
+    doc = execute(cmd, vp.Document(vp.LineCollection([square, dot])))
+
+    assert len(doc.layers[1]) == 2
+    np.testing.assert_allclose(
+        doc.layers[1][0], [0, 1.5, 3, 3 + 1.5j, 3 + 3j, 1.5 + 3j, 3j, 1.5j, 0]
+    )
+    np.testing.assert_allclose(doc.layers[1][1], dot)

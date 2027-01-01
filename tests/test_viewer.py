@@ -4,6 +4,7 @@ import os
 
 import numpy as np
 import pytest
+from PIL import Image
 
 import vpype as vp
 from vpype_cli import execute
@@ -110,8 +111,9 @@ def test_viewer_buffers_with_flipped_lines(painter):
         np.testing.assert_array_equal(buffers, expected)
 
 
+@pytest.mark.requires_gl
 @pytest.mark.parametrize("render_kwargs", RENDER_KWARGS)
-def test_viewer_flipped_lines(assert_image_similarity, render_kwargs):
+def test_viewer_flipped_lines(render_kwargs):
     doc = execute("circle 20 20 10 line 5 5 10 15 reverse --flip")
     reference = vp.Document(vp.LineCollection([line.copy() for line in doc[1]]))
 
@@ -122,8 +124,8 @@ def test_viewer_flipped_lines(assert_image_similarity, render_kwargs):
     np.testing.assert_array_equal(image, expected)
 
 
-# assert_image_similarity fixture added for automated exclusion on unsupported runner
-def test_viewer_engine_properties(assert_image_similarity):
+@pytest.mark.requires_gl
+def test_viewer_engine_properties():
     renderer = ImageRenderer((640, 480))
 
     doc = vp.Document()
@@ -181,6 +183,7 @@ def test_viewer_engine_properties(assert_image_similarity):
     assert not renderer.engine.layer_visible(10)
 
 
+@pytest.mark.requires_gl
 @pytest.mark.parametrize(
     "file",
     [
@@ -196,10 +199,10 @@ def test_viewer(assert_image_similarity, file, render_kwargs):
     doc = vp.read_multilayer_svg(str(TEST_FILE_DIRECTORY / file), 0.4)
     doc.clear_layer_metadata()
 
-    # noinspection PyArgumentList
     assert_image_similarity(render_image(doc, (1024, 1024), **render_kwargs))
 
 
+@pytest.mark.requires_gl
 @pytest.mark.parametrize(
     "file",
     [
@@ -210,21 +213,89 @@ def test_viewer(assert_image_similarity, file, render_kwargs):
 )
 @pytest.mark.parametrize("render_kwargs", RENDER_KWARGS)
 def test_viewer_with_metadata(assert_image_similarity, file, render_kwargs):
-    # Note: this test relies on lack of metadata
     doc = vp.read_multilayer_svg(str(TEST_FILE_DIRECTORY / file), 0.4)
 
-    # noinspection PyArgumentList
     assert_image_similarity(render_image(doc, (1024, 1024), **render_kwargs))
 
 
+@pytest.mark.requires_gl
 @pytest.mark.parametrize("render_kwargs", RENDER_KWARGS)
-def test_viewer_empty_layer(assert_image_similarity, render_kwargs):
-    # Note: assert_image_similarity added to avoid running CI tests on Linux
+def test_viewer_empty_layer(render_kwargs):
     doc = vp.Document()
     doc.add(vp.LineCollection(), 1)
     render_image(doc, (1024, 1024), **render_kwargs)
 
 
+@pytest.mark.requires_gl
+def test_viewer_preview_zero_length_line():
+    empty_doc = vp.Document(page_size=(100.0, 100.0))
+    dot_doc = vp.Document(page_size=(100.0, 100.0))
+    dot_doc.add(vp.LineCollection([[50 + 50j, 50 + 50j]]), 1)
+
+    kwargs = {
+        "view_mode": ViewMode.PREVIEW,
+        "default_pen_width": 10.0,
+        "show_ruler": False,
+    }
+    empty_arr = np.asarray(render_image(empty_doc, (256, 256), **kwargs))
+    dot_arr = np.asarray(render_image(dot_doc, (256, 256), **kwargs))
+    assert np.all(empty_arr[128, 128, :3] == 255)
+    assert np.any(dot_arr[128, 128, :3] < 255)
+
+
+def _render_transparent_preview(lines) -> Image.Image:
+    doc = vp.Document(page_size=(100.0, 100.0))
+    doc.add(vp.LineCollection(lines), 1)
+    return render_image(
+        doc,
+        (256, 256),
+        view_mode=ViewMode.PREVIEW,
+        default_pen_width=10.0,
+        default_pen_opacity=0.3,
+        show_ruler=False,
+    )
+
+
+@pytest.mark.requires_gl
+def test_viewer_preview_dot_opacity():
+    dot = _render_transparent_preview([[50 + 50j, 50 + 50j]])
+    line = _render_transparent_preview([[20 + 50j, 80 + 50j]])
+    assert dot.getpixel((128, 128)) == line.getpixel((128, 128))
+
+
+PREVIEW_JOINS = [
+    pytest.param([50 + 20j, 80 + 70j, 20 + 70j, 50 + 20j], id="closed"),
+    pytest.param([20 + 70j, 50 + 20j, 50 + 20j, 80 + 70j], id="duplicate_point"),
+]
+
+
+@pytest.mark.requires_gl
+@pytest.mark.parametrize("line", PREVIEW_JOINS)
+def test_viewer_preview_no_dot_within_line(line):
+    """Zero-length segments within a line must not be drawn on top of their neighbors."""
+    joined = np.asarray(_render_transparent_preview([line]))
+    overlap = np.asarray(
+        _render_transparent_preview([[20 + 50j, 80 + 50j], [50 + 20j, 50 + 80j]])
+    )
+    # The join at (50, 20) projects to (128, 55). Overdraw can miss the center pixel.
+    assert np.all(joined[54:57, 127:130] == overlap[128, 128])
+    assert joined.min() == overlap.min()
+
+
+@pytest.mark.requires_gl
+@pytest.mark.parametrize(
+    "line",
+    [
+        *PREVIEW_JOINS,
+        pytest.param([20 + 70j, 50 + 20j, 80 + 70j], id="sharp_corner"),
+        pytest.param([50 + 50j, 50 + 50j], id="dot"),
+    ],
+)
+def test_viewer_preview_stroke(assert_image_similarity, line):
+    assert_image_similarity(_render_transparent_preview([line]))
+
+
+@pytest.mark.requires_gl
 def test_viewer_zoom_scale(assert_image_similarity):
     # Note: this test relies on lack of metadata
     doc = vp.read_multilayer_svg(str(TEST_FILE_DIRECTORY / "issue_124/plotter.svg"), 0.4)
@@ -238,6 +309,7 @@ def test_viewer_zoom_scale(assert_image_similarity):
     assert_image_similarity(renderer.render())
 
 
+@pytest.mark.requires_gl
 def test_viewer_scale_origin(assert_image_similarity):
     # Note: this test relies on lack of metadata
     doc = vp.read_multilayer_svg(str(TEST_FILE_DIRECTORY / "issue_124/plotter.svg"), 0.4)
@@ -248,6 +320,7 @@ def test_viewer_scale_origin(assert_image_similarity):
     )
 
 
+@pytest.mark.requires_gl
 def test_viewer_debug(assert_image_similarity):
     # Note: this test relies on lack of metadata
     doc = vp.read_multilayer_svg(str(TEST_FILE_DIRECTORY / "issue_124/plotter.svg"), 0.4)
@@ -262,8 +335,7 @@ def test_viewer_debug(assert_image_similarity):
     assert_image_similarity(renderer.render())
 
 
-# assert_image_similarity fixture added for automated exclusion on unsupported runner
-def test_viewer_uninitialized(assert_image_similarity):
+def test_viewer_uninitialized():
     """An uninitialized engine should not crash"""
     engine = Engine()
 

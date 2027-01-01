@@ -92,6 +92,7 @@ source-exclude = [".DS_Store", ".*_cache"]
 
 [tool.pytest.ini_options]
 addopts = "--mpl --mpl-baseline-path tests/data/baseline --benchmark-disable"
+markers = ["requires_gl: requires a standalone OpenGL context"]
 
 [tool.mypy]
 ignore_missing_imports = true

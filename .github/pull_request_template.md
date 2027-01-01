@@ -8,7 +8,7 @@
 
 ### What
 
-<!-- What changes, from the user's point of view first. Mention anything reviewers should look at closely. -->
+<!-- What changes, from the user's point of view first. Mention anything reviewers should look at closely. For visual changes, a before/after image or an example of the result helps a lot. -->
 
 ### Tests
 

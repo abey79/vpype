@@ -45,6 +45,13 @@ __all__ = ["QtViewerWidget", "QtViewer", "show"]
 
 _DEBUG_ENABLED = "VPYPE_VIEWER_DEBUG" in os.environ
 
+# A widget with a style sheet and its descendants may keep their old palette when the system
+# theme changes. So this is set on the buttons only, and again after each theme change.
+_TOOL_BUTTON_STYLE_SHEET = """
+QToolButton:pressed { background-color: rgba(0, 0, 0, 0.2); }
+QToolButton::menu-indicator { image: none; }
+"""
+
 
 # handle UI scaling
 def _configure_ui_scaling():
@@ -269,13 +276,6 @@ class QtViewer(QWidget):
             self._settings.setValue("unit_type", unit_type.name)
 
         self.setWindowTitle("vpype viewer")
-        self.setStyleSheet(
-            """
-        QToolButton:pressed {
-            background-color: rgba(0, 0, 0, 0.2);
-        }
-        """
-        )
 
         self._viewer_widget = QtViewerWidget(parent=self)
 
@@ -314,8 +314,8 @@ class QtViewer(QWidget):
 
         # VIEW MODE
         # view modes
-        view_mode_btn = QToolButton()
-        view_mode_menu = QMenu(view_mode_btn)
+        self._view_mode_btn = QToolButton()
+        view_mode_menu = QMenu(self._view_mode_btn)
         act = view_mode_menu.addAction("View Mode:")
         act.setEnabled(False)
         view_mode_menu.addActions(view_mode_grp.actions())
@@ -390,27 +390,25 @@ class QtViewer(QWidget):
         units_menu.addActions(unit_action_grp.actions())
         self._viewer_widget.engine.unit_type = unit_type
 
-        view_mode_btn.setMenu(view_mode_menu)
-        view_mode_btn.setIcon(load_icon("eye-outline.svg"))
-        view_mode_btn.setText("View")
-        view_mode_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        view_mode_btn.setStyleSheet("QToolButton::menu-indicator { image: none; }")
-        self._toolbar.addWidget(view_mode_btn)
+        self._view_mode_btn.setMenu(view_mode_menu)
+        self._view_mode_btn.setText("View")
+        self._view_mode_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._toolbar.addWidget(self._view_mode_btn)
 
         # LAYER VISIBILITY
         self._layer_visibility_btn = QToolButton()
-        self._layer_visibility_btn.setIcon(load_icon("layers-triple-outline.svg"))
         self._layer_visibility_btn.setText("Layer")
         self._layer_visibility_btn.setMenu(QMenu(self._layer_visibility_btn))
         self._layer_visibility_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._layer_visibility_btn.setStyleSheet(
-            "QToolButton::menu-indicator { image: none; }"
-        )
         self._toolbar.addWidget(self._layer_visibility_btn)
 
         # FIT TO PAGE
-        fit_act = self._toolbar.addAction(load_icon("fit-to-page-outline.svg"), "Fit")
-        fit_act.triggered.connect(self._viewer_widget.engine.fit_to_viewport)  # type:ignore
+        self._fit_act = self._toolbar.addAction("Fit")
+        self._fit_act.triggered.connect(  # type:ignore
+            self._viewer_widget.engine.fit_to_viewport
+        )
+
+        self._update_toolbar_theme()
 
         # RULER
         # TODO: not implemented yet
@@ -452,6 +450,26 @@ class QtViewer(QWidget):
 
         if document is not None:
             self.set_document(document)
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+
+        # sent when the system switches between light and dark mode
+        if event.type() == QEvent.Type.PaletteChange:
+            self._update_toolbar_theme()
+
+    def _update_toolbar_theme(self) -> None:
+        """Make the toolbar buttons match the current theme."""
+        for button in (
+            self._view_mode_btn,
+            self._layer_visibility_btn,
+            self._toolbar.widgetForAction(self._fit_act),
+        ):
+            button.setStyleSheet(_TOOL_BUTTON_STYLE_SHEET)
+
+        self._view_mode_btn.setIcon(load_icon("eye-outline.svg"))
+        self._layer_visibility_btn.setIcon(load_icon("layers-triple-outline.svg"))
+        self._fit_act.setIcon(load_icon("fit-to-page-outline.svg"))
 
     def add_side_widget(self, widget: QWidget) -> None:
         self._hlayout.addWidget(widget)

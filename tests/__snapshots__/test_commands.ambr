@@ -341,6 +341,23 @@
   
   '''
 # ---
+# name: test_command_help_string[interpolate]
+  '''
+  Usage: cli interpolate [OPTIONS]
+  
+    Split paths into segments of at most a given length.
+  
+    Each segment longer than `--max-length` is divided into equal parts. The
+    existing points are kept, so the shape of the paths does not change.
+  
+  Options:
+    -m, --max-length LENGTH  Maximum length of the resulting segments.  [default:
+                             1mm]
+    -l, --layer LID          Target layer(s) or 'all'.
+    --help                   Show this message and exit.
+  
+  '''
+# ---
 # name: test_command_help_string[layout]
   '''
   Usage: cli layout [OPTIONS] SIZE
@@ -513,10 +530,12 @@
     endpoint is used.
   
     Use `--max-angle` to limit the turn between endpoint tangents (0 degrees means
-    straight, 180 degrees means a U-turn). With this option, joins with smaller
-    turn angles take priority over shorter gaps, and paths whose endpoint tangent
-    is undefined are not joined. For example, `linemerge --max-angle 10` only
-    allows turns of at most 10 degrees.
+    straight, 180 degrees means a U-turn). This excludes joins with undefined
+    tangents or turns above the limit. Smaller turns are preferred, but among
+    allowed turns of up to 1 degree, the closest endpoint wins.
+  
+    For straight continuations, try `linemerge --max-angle 1` rather than 0 to
+    allow for rounding in the input coordinates.
   
   Options:
     -t, --tolerance LENGTH  Maximum distance between two line endings that should
@@ -1008,6 +1027,9 @@
     ellipses, lines, polylines, polygons). Other elements such as text and bitmap
     images are discarded, and so is all formatting.
   
+    Hidden and fully transparent elements are discarded as well. Elements with
+    neither stroke nor fill are kept.
+  
     All curved primitives (e.g. bezier path, ellipses, etc.) are linearized and
     approximated by polylines. The quantization length controls the maximum length
     of individual segments.
@@ -1027,6 +1049,11 @@
     width and length attributes. The crop operation can be disabled with the
     `--no-crop` option.
   
+    By default, zero-length paths (dots) are discarded. Pass `--keep-points` to
+    preserve them as two-point lines with identical ends. Note that some commands
+    still drop zero-length lines (for example `circlecrop`, `snap`, and
+    `splitall`).
+  
     In general, SVG boundaries are determined by the `width` and `height` of the
     top-level <svg> tag. However, some SVGs may have their width and/or height
     specified as percent value or even miss them altogether (in which case they
@@ -1034,6 +1061,11 @@
     `viewBox` attribute to determine the page size, or revert to a 1000x1000px
     default. The options `--display-size FORMAT` and `--display-landscape` can be
     used to specify a different format in such instances.
+  
+    SVGs are normally drawn at 96 pixels per inch, but some software uses another
+    density, most notably Adobe Illustrator with 72. Use `--ppi 72` to import such
+    files at the correct size. Lengths in points (pt) or picas (pc) are not
+    supported with this option.
   
     When importing the SVG, the `read` commands attempts to extract the SVG
     attributes that are common to all paths within a layer. The "stroke", "stroke-
@@ -1090,6 +1122,10 @@
                                   expressed as percentage or missing altogether
                                   (see `write` command for possible format).
     -dl, --display-landscape      Use landscape orientation for display size.
+    --keep-points                 Keep zero-length paths (points) instead of
+                                  discarding them.
+    --ppi NUMBER                  Source pixels per inch (default: 96), e.g. 72
+                                  for Adobe Illustrator.
     --help                        Show this message and exit.
   
   '''
@@ -1331,8 +1367,10 @@
   
     Split layers by drawing distance.
   
-    This command will keep the N first lines whose cumulated length is less than
-    DIST. The remaining lines are spread to the next available layers.
+    Split each layer so that the cumulative length of its lines does not exceed
+    DIST. The first lines are kept in the original layer and the remaining ones
+    are spread to the next available layers. A single line longer than DIST is
+    kept whole, in its own layer.
   
     This command works at the line level. A finer-grained result can be obtained
     at the segment level using the `splitall splitdist linemerge` sequence of
@@ -1502,8 +1540,8 @@
         --page-size 1024x768    # 1024px by 768px
         --page-size 13.5inx4cm  # 13.5in by 4cm
   
-    When a page size is provided, it will be rotated if the `--landscape` option
-    is used.
+    When a page size is provided, the `--landscape` option puts it in landscape
+    orientation.
   
     If the current page set has not been set (e.g. because the `read` command has
     not been used) and the `--page-size` is not provided, the SVG will have its
@@ -1515,8 +1553,9 @@
   
     Layers are labelled with their numbers by default. If an alternative naming is
     required, a template pattern can be provided using the `--layer-label` option.
-    The provided pattern must contain a C-style format specifier such as `%d`
-    which will be replaced by the layer number.
+    The provided pattern must contain a C-style format specifier such as `%%d`
+    which will be replaced by the layer number (the percent character is doubled
+    because a single one marks the start of an expression).
   
     By default, paths are colored according to the corresponding layer property
     (as set by the `color` or `read` commands). If the color property is not set,
@@ -1584,7 +1623,7 @@
   
         Use custom layer labels:
   
-            vpype [...] write --page-size a4 --layer-label "Pen %d" output.svg
+            vpype [...] write --page-size a4 --layer-label "Pen %%d" output.svg
   
         Write a previsualization SVG:
   

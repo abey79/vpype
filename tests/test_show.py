@@ -48,6 +48,7 @@ def test_showmpl(runner, monkeypatch, commands, params):
     return fig
 
 
+@pytest.mark.requires_gl
 @pytest.mark.parametrize("commands", TEST_COMMANDS)
 @pytest.mark.parametrize(
     "params",

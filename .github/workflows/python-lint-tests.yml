@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        # oldest supported and recommended versions only (see AGENTS.md)
+        # oldest supported and recommended versions only (see PYTHON_VERSIONS.md)
         python-version: ['3.12', '3.14']
         os: [ubuntu-latest, macos-latest, windows-latest]
     defaults:
@@ -57,7 +57,8 @@ jobs:
         sudo apt-get install -y -qq libegl1-mesa-dev
 
     # PYTEST STRATEGY
-    # macOS is the only runner who has working ModernGL behaviour
+    # macOS is the only runner that has a GPU. It runs the OpenGL tests, but does not compare the
+    # images with their references: this is done by the snapshots job.
     # macOS + PRIMARY_PYTHON is used for code coverage
     - name: Pytest (code coverage)
       run: |
@@ -67,9 +68,9 @@ jobs:
       run: |
         uv run --no-sync pytest
       if: matrix.os == 'macos-latest' && matrix.python-version != env.PRIMARY_PYTHON
-    - name: Pytest (no image similarity check)
+    - name: Pytest (no OpenGL tests)
       run: |
-        uv run --no-sync pytest --skip-image-similarity
+        uv run --no-sync pytest -m "not requires_gl"
       if: matrix.os != 'macos-latest'
     - name: Upload comparison test results
       if: failure()
@@ -86,3 +87,36 @@ jobs:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: ./coverage.xml
       if: matrix.os == 'macos-latest' && matrix.python-version == env.PRIMARY_PYTHON
+
+  # ----------------------------------------
+  # Same as running `just snapshots` locally. Contributors without Docker can get the new
+  # references from the "snapshots" artifact (see CONTRIBUTING.md).
+  snapshots:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v10.4.2
+
+    - name: Compare snapshots
+      run: |
+        uvx --from rust-just just snapshots
+
+    - name: Upload new and changed snapshots
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: snapshots
+        path: test_report_img_sim/baseline/
+        if-no-files-found: ignore
+    - name: Upload comparison report
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: test_report_snapshots
+        path: test_report_img_sim/
+        if-no-files-found: ignore

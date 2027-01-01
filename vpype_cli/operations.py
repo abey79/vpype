@@ -26,6 +26,7 @@ __all__ = (
     "crop",
     "circlecrop",
     "filter_command",
+    "interpolate",
     "layout",
     "linemerge",
     "lineshuffle",
@@ -159,9 +160,12 @@ def linemerge(
     continuations are preferred; otherwise the closest endpoint is used.
 
     Use `--max-angle` to limit the turn between endpoint tangents (0 degrees means straight,
-    180 degrees means a U-turn). With this option, joins with smaller turn angles take priority
-    over shorter gaps, and paths whose endpoint tangent is undefined are not joined.
-    For example, `linemerge --max-angle 10` only allows turns of at most 10 degrees.
+    180 degrees means a U-turn). This excludes joins with undefined tangents or turns above
+    the limit. Smaller turns are preferred, but among allowed turns of up to 1 degree,
+    the closest endpoint wins.
+
+    For straight continuations, try `linemerge --max-angle 1` rather than 0 to allow for
+    rounding in the input coordinates.
     """
 
     if max_angle is not None and not 0 <= max_angle <= 180:
@@ -255,6 +259,21 @@ def linesort(lines: vp.LineCollection, no_flip: bool, two_opt: bool, passes: int
         indexes0 = np.arange(0, length - 1)
         indexes1 = indexes0 + 1
 
+        # Reversing a range of lines also flips them, unless `--no-flip` is used. In that case,
+        # the pen-up distances within the range change too, and each line is still entered by
+        # its start (column 0) and left by its end (column -1).
+        flip_axes = (0,) if no_flip else (0, 1)
+        enter, leave = (0, -1) if no_flip else (-1, 0)
+
+        def inner_delta(first_idx: int) -> np.ndarray:
+            """Change of the pen-up distance within each range starting at `first_idx`."""
+            if not no_flip:
+                return np.zeros(length - first_idx)
+            starts = endpoints[first_idx:, 0]
+            ends = endpoints[first_idx:, -1]
+            delta = np.abs(ends[1:] - starts[:-1]) - np.abs(ends[:-1] - starts[1:])
+            return np.hstack([0, np.cumsum(delta)])
+
         # noinspection PyShadowingNames
         def log_progress(pos):
             # only compute progress if debug output is enable
@@ -273,15 +292,16 @@ def linesort(lines: vp.LineCollection, no_flip: bool, two_opt: bool, passes: int
         while improved:
             improved = False
 
-            first = endpoints[0][0]
+            first = endpoints[0, leave]
             pen_ups = endpoints[indexes0, -1]
             pen_downs = endpoints[indexes1, 0]
 
             delta = np.abs(first - pen_downs) - np.abs(pen_ups - pen_downs)
+            delta += inner_delta(0)[:-1]
             index = int(np.argmin(delta))
             if delta[index] < min_value:
                 endpoints[: index + 1] = np.flip(
-                    endpoints[: index + 1], (0, 1)
+                    endpoints[: index + 1], flip_axes
                 )  # top to bottom, and right to left flips.
                 improved = True
                 log_progress(1)
@@ -293,28 +313,31 @@ def linesort(lines: vp.LineCollection, no_flip: bool, two_opt: bool, passes: int
                 pen_ups = endpoints[idxs, -1]
                 pen_downs = endpoints[idxs + 1, 0]
                 delta = (
-                    np.abs(mid_source - pen_ups)
-                    + np.abs(mid_dest - pen_downs)
+                    np.abs(mid_source - endpoints[idxs, enter])
+                    + np.abs(endpoints[mid, leave] - pen_downs)
                     - np.abs(pen_ups - pen_downs)
                     - np.abs(mid_source - mid_dest)
+                    + inner_delta(mid)[:-1]
                 )
                 index = int(np.argmin(delta))
                 if delta[index] < min_value:
                     endpoints[mid : mid + index + 1] = np.flip(
-                        endpoints[mid : mid + index + 1], (0, 1)
+                        endpoints[mid : mid + index + 1], flip_axes
                     )
                     improved = True
                     log_progress(mid)
 
-            last = endpoints[-1, -1]
+            last = endpoints[-1, enter]
             pen_ups = endpoints[indexes0, -1]
             pen_downs = endpoints[indexes1, 0]
 
             delta = np.abs(pen_ups - last) - np.abs(pen_ups - pen_downs)
+            inner = inner_delta(0)
+            delta += inner[-1] - inner[1:]
             index = int(np.argmin(delta))
             if delta[index] < min_value:
                 endpoints[index + 1 :] = np.flip(
-                    endpoints[index + 1 :], (0, 1)
+                    endpoints[index + 1 :], flip_axes
                 )  # top to bottom, and right to left flips.
                 improved = True
                 log_progress(length)
@@ -373,6 +396,28 @@ def linesimplify(lines: vp.LineCollection, tolerance):
     )
 
     return new_lines
+
+
+@cli.command(group="Operations")
+@click.option(
+    "-m",
+    "--max-length",
+    type=LengthType(),
+    default="1mm",
+    show_default=True,
+    help="Maximum length of the resulting segments.",
+)
+@layer_processor
+def interpolate(lines: vp.LineCollection, max_length: float) -> vp.LineCollection:
+    """Split paths into segments of at most a given length.
+
+    Each segment longer than `--max-length` is divided into equal parts. The existing points
+    are kept, so the shape of the paths does not change.
+    """
+    if max_length <= 0:
+        raise click.BadParameter("maximum length must be greater than zero")
+
+    return lines.clone(vp.interpolate(line, max_length) for line in lines)
 
 
 @cli.command(group="Operations")
@@ -698,7 +743,15 @@ def layout(
 
     if margin is not None:
         document.translate(-min_x, -min_y)
-        scale = min((size[0] - 2 * margin) / width, (size[1] - 2 * margin) / height)
+        if tight:
+            # computing the scale is numerically unstable for a tiny width or height
+            scale = 1.0
+        else:
+            # a zero width or height fits any page
+            scale = min(
+                ((s - 2 * margin) / dim for s, dim in zip(size, (width, height)) if dim > 0),
+                default=1.0,
+            )
         document.scale(scale)
         min_x = min_y = 0.0
         width *= scale
@@ -847,8 +900,9 @@ def splitdist(
 ) -> vp.Document:
     """Split layers by drawing distance.
 
-    This command will keep the N first lines whose cumulated length is less than DIST.
-    The remaining lines are spread to the next available layers.
+    Split each layer so that the cumulative length of its lines does not exceed DIST. The first
+    lines are kept in the original layer and the remaining ones are spread to the next
+    available layers. A single line longer than DIST is kept whole, in its own layer.
 
     This command works at the line level. A finer-grained result can be obtained at the segment
     level using the `splitall splitdist linemerge` sequence of commands.
@@ -861,21 +915,20 @@ def splitdist(
             new_doc.add(lines, layer_id)
             continue
 
-        cumulative_length = 0
-        split_lines = lines.clone()
-        num_lines = len(lines)
+        max_length = dist + 1e-6  # lines adding up to exactly `dist` may exceed it by rounding
+        cumulative_length = 0.0
+        split_layers = [lines.clone()]
 
-        for i, line in enumerate(lines):
-            current_line_length = np.sum(np.abs(np.diff(line)))
-            split_lines.append(line)
-            cumulative_length += current_line_length
+        for line in lines:
+            length = vp.line_length(line)
+            if not split_layers[-1].is_empty() and cumulative_length + length > max_length:
+                split_layers.append(lines.clone())
+                cumulative_length = 0.0
+            split_layers[-1].append(line)
+            cumulative_length += length
 
-            if cumulative_length >= dist or i == num_lines - 1:
-                if new_doc.layers[layer_id].is_empty():
-                    new_doc.add(split_lines, layer_id, with_metadata=True)
-                else:
-                    new_doc.add(split_lines, new_doc.free_id(), with_metadata=True)
-                split_lines = lines.clone()
-                cumulative_length = 0
+        for i, split_lines in enumerate(split_layers):
+            target_id = layer_id if i == 0 else new_doc.free_id()
+            new_doc.add(split_lines, target_id, with_metadata=True)
 
     return new_doc

@@ -38,7 +38,7 @@ examples:
     --page-size 1024x768    # 1024px by 768px
     --page-size 13.5inx4cm  # 13.5in by 4cm
 
-When a page size is provided, it will be rotated if the `--landscape` option is used.
+When a page size is provided, the `--landscape` option puts it in landscape orientation.
 
 If the current page set has not been set (e.g. because the `read` command has not been used)
 and the `--page-size` is not provided, the SVG will have its bounds tightly fit to the
@@ -49,7 +49,8 @@ boundaries. The `--center` option translates the geometries to the center of the
 
 Layers are labelled with their numbers by default. If an alternative naming is required, a
 template pattern can be provided using the `--layer-label` option. The provided pattern must
-contain a C-style format specifier such as `%d` which will be replaced by the layer number.
+contain a C-style format specifier such as `%%d` which will be replaced by the layer number
+(the percent character is doubled because a single one marks the start of an expression).
 
 By default, paths are colored according to the corresponding layer property (as set by the
 `color` or `read` commands). If the color property is not set, a default, per-layer color
@@ -109,7 +110,7 @@ Examples:
 
     Use custom layer labels:
 
-        vpype [...] write --page-size a4 --layer-label "Pen %d" output.svg
+        vpype [...] write --page-size a4 --layer-label "Pen %%d" output.svg
 
     Write a previsualization SVG:
 
@@ -126,7 +127,7 @@ Examples:
 
 
 @cli.command(group="Output", help=WRITE_HELP)  # type: ignore[arg-type]
-@click.argument("output", type=FileType("w"))
+@click.argument("output", type=FileType("w", encoding="utf-8"))
 @click.option(
     "-f",
     "--format",
@@ -231,7 +232,7 @@ def write(
         page_size_px = None
         if page_size:
             page_size_px = vp.convert_page_size(state.substitute(page_size))
-            if landscape:
+            if landscape and page_size_px[0] < page_size_px[1]:
                 page_size_px = page_size_px[::-1]
 
         vp.write_svg(
@@ -255,11 +256,10 @@ def write(
                 page_size = paper_config.name
                 landscape = document.page_size[0] > document.page_size[1]
             else:
-                logging.error(
-                    "write: the plotter page size could not be inferred from the current page "
-                    "size (use the `--page-size SIZE` option)"
+                raise click.BadParameter(
+                    "the plotter page size could not be inferred from the current page size "
+                    "(use the `--page-size SIZE` option)"
                 )
-                return document
 
         try:
             vp.write_hpgl(
@@ -276,9 +276,9 @@ def write(
         except ValueError as exc:
             raise click.BadParameter(str(exc)) from exc
     else:
-        logging.warning(
-            f"write: format could not be inferred or format unknown '{file_format}', "
-            "no file created (use the `--format` option)"
+        raise click.BadParameter(
+            f"format could not be inferred or format unknown '{file_format}', no file created "
+            "(use the `--format` option)"
         )
 
     return document

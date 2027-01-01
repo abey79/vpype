@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 import vpype as vp
+from vpype.text import _word_wrap
 from vpype_viewer import ImageRenderer, UnitType
 
 # noinspection SpellCheckingInspection
@@ -40,6 +41,35 @@ def test_text_unicode_ok():
     vp.text_line("hello 😂 world")
 
 
+@pytest.mark.parametrize("indent", ["", " ", "    "])
+def test_text_block_wraps_indented_text(indent):
+    text = "Hello world this is some longer text that needs wrapping"
+    for width in range(100, 500, 10):
+        bounds = vp.text_block(indent + text, width).bounds()
+        assert bounds is not None
+        assert bounds[2] <= width
+
+
+def test_text_block_indented_long_word():
+    # a word that is too long for the width stays on the line of its indentation
+    word = vp.text_block("wrapping", 10)
+    indented = vp.text_block("  wrapping", 10)
+    assert indented.bounds()[1::2] == word.bounds()[1::2]
+    assert indented.bounds()[0] > word.bounds()[0]
+
+
+@pytest.mark.parametrize(
+    ["text", "width", "expected"],
+    [
+        ("  about", 4, ["  about"]),  # "about" cannot be hyphenated
+        ("  wrapping", 7, ["  wrap-", "ping\n"]),
+    ],
+)
+def test_word_wrap_hyphenates_indented_word(text, width, expected):
+    assert _word_wrap(text, width, "en", len) == expected
+
+
+@pytest.mark.requires_gl
 @pytest.mark.parametrize("font_name", ["timesg", "futural", "gothiceng"])
 @pytest.mark.parametrize(
     ["align", "line_spacing", "justify"],

@@ -127,14 +127,16 @@ class PlotterConfig:
     def paper_config_from_size(
         self, page_size: tuple[float, float] | None
     ) -> PaperConfig | None:
-        """Look for a paper configuration matching ``paper_format`` and return it if found.
+        """Look for a paper configuration matching ``page_size`` and return it if found.
+
+        The orientation is ignored, and sizes match if they are within one pixel.
 
         Args:
             page_size: tuple of desired page size (may be ``None``, in which case ``None`` is
                 returned
 
         Returns:
-            the :class:`PaperConfig` instance corresponding to ``paper_format`` or None if not
+            the :class:`PaperConfig` instance corresponding to ``page_size`` or None if not
             found
         """
 
@@ -142,7 +144,10 @@ class PlotterConfig:
             return None
 
         def _isclose_tuple(a, b):
-            return all(math.isclose(aa, bb) for aa, bb in zip(a, b))
+            # Sizes read from SVG files are slightly off due to unit conversion and rounding.
+            # One pixel (0.26mm) absorbs this, even for sizes rounded to whole points, and is
+            # far less than the gap between paper formats.
+            return all(math.isclose(aa, bb, rel_tol=0, abs_tol=1) for aa, bb in zip(a, b))
 
         for pc in self.paper_configs:
             if pc.paper_size is None:
