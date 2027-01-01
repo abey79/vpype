@@ -15,6 +15,9 @@ __all__ = ["LineIndex"]
 # is merged next, not the geometry, and absorbs the rounding of SVG coordinates.
 _STRAIGHT_ANGLE = math.radians(1)
 
+# Above this number of candidates, comparing them with NumPy is faster than one by one.
+_VECTORIZE_THRESHOLD = 50
+
 
 class LineIndex:
     """Wrapper to scipy.spatial.KDTree to facilitate systematic processing of a line
@@ -32,6 +35,9 @@ class LineIndex:
     def _make_index(self) -> None:
         logging.info(f"LineIndex: creating index for {len(self.lines)} lines")
         self.available = np.ones(shape=len(self.lines), dtype=bool)
+
+        # endpoints and directions by orientation, see `_endpoint_arrays()`
+        self._endpoint_cache: dict[bool, tuple[np.ndarray, np.ndarray]] = {}
 
         # create rtree index
         self.index = KDTree(
@@ -84,7 +90,17 @@ class LineIndex:
         for index, reverse in ((self.index, False), (self.rindex, True)):
             if not flip and reverse != prepend:
                 continue
-            for idx in index.query_ball_point((p.real, p.imag), max_dist):
+            candidates = index.query_ball_point((p.real, p.imag), max_dist)
+            if len(candidates) > _VECTORIZE_THRESHOLD:
+                # Used lines are still in the index, so drop them once they are the majority.
+                if 2 * len(self) < len(self.lines):
+                    self._reindex()
+                    return self._find_best_join(line, max_dist, prepend=prepend, flip=flip)
+                # Many lines share this point: only keep the best one for the loop below.
+                candidates = self._best_candidate(
+                    np.array(candidates), p, direction, max_dist, reverse=reverse
+                )
+            for idx in candidates:
                 if not self.available[idx]:
                     continue
                 other = self.lines[idx]
@@ -107,6 +123,46 @@ class LineIndex:
         if best is None:
             return None, False
         return best[3], best[2]
+
+    def _best_candidate(
+        self,
+        idxs: np.ndarray,
+        p: complex,
+        direction: complex | None,
+        max_dist: float,
+        *,
+        reverse: bool,
+    ) -> list[int]:
+        """Vectorized equivalent of the ranking in `_find_best_join()`, for one orientation.
+
+        Returns a list with the best line, or an empty list if none is suitable.
+        """
+        idxs = idxs[self.available[idxs]]
+        endpoints, directions = self._endpoint_arrays(reverse=reverse)
+        distances = np.abs(endpoints[idxs] - p)
+        within = distances < max_dist
+        idxs, distances = idxs[within], distances[within]
+        if len(idxs) == 0:
+            return []
+
+        if direction is not None:
+            # Undefined directions are NaN, which never compares as straight.
+            straight = np.abs(np.angle(directions[idxs] / direction)) <= _STRAIGHT_ANGLE
+            if straight.any():
+                idxs, distances = idxs[straight], distances[straight]
+        return [int(idxs[distances == distances.min()].min())]
+
+    def _endpoint_arrays(self, *, reverse: bool) -> tuple[np.ndarray, np.ndarray]:
+        """Get the start or end of all lines, and their directions (NaN if undefined)."""
+        if reverse not in self._endpoint_cache:
+            directions = [
+                self._endpoint_direction(line, reverse=reverse) for line in self.lines
+            ]
+            self._endpoint_cache[reverse] = (
+                np.array([line[-1 if reverse else 0] for line in self.lines]),
+                np.array([np.nan if d is None else d for d in directions], dtype=complex),
+            )
+        return self._endpoint_cache[reverse]
 
     @staticmethod
     def _endpoint_direction(line: np.ndarray, *, reverse: bool) -> complex | None:
