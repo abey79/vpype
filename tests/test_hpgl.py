@@ -284,6 +284,9 @@ def test_hpgl_info_quiet(runner, simple_printer_config):
         [(15, 10), "simple"],
         [(20, 30), "simple_big"],
         [(30, 20), "simple_big"],
+        [(10.4, 14.6), "simple"],
+        [(14.6, 10.4), "simple"],
+        [(10.6, 15), None],
         [None, None],
     ],
 )
@@ -337,6 +340,29 @@ def test_hpgl_paper_size_inference(runner):
         "IN;DF;PS4;SP1;PU1608,1849;PD3617,1849,3617,3859,1608,3859,1608,1849;PU11040,7721;"
         "SP0;IN;"
     )
+
+
+@pytest.mark.parametrize("landscape", [False, True])
+@pytest.mark.parametrize("page_size", ["a4", "a3", "letter", "tabloid"])
+def test_hpgl_paper_size_inference_from_svg(runner, tmp_path, page_size, landscape):
+    """Page sizes must still be recognized after a round trip through an SVG file."""
+    svg_path = str(tmp_path / "input.svg")
+    hpgl_path = tmp_path / "output.hpgl"
+    expected_path = tmp_path / "expected.hpgl"
+    orientation = ["--landscape"] if landscape else []
+
+    res = runner.invoke(
+        cli,
+        ["line", "5cm", "5cm", "10cm", "12cm", "pagesize", *orientation, page_size]
+        + ["write", svg_path, "write", "-q", "-d", "hp7475a", str(expected_path)],
+    )
+    assert res.exit_code == 0
+
+    res = runner.invoke(
+        cli, ["read", svg_path, "write", "-q", "-d", "hp7475a", str(hpgl_path)]
+    )
+    assert res.exit_code == 0
+    assert hpgl_path.read_text() == expected_path.read_text()
 
 
 def test_hpgl_paper_size_inference_default_device(runner, tmp_path):
