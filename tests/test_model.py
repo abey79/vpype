@@ -460,6 +460,49 @@ def test_line_collection_merge_straight_with_rounded_coordinates():
         assert np.allclose(np.angle(directions / directions[0]), 0, atol=np.radians(1))
 
 
+@pytest.mark.parametrize("flip", [True, False])
+def test_line_collection_merge_many_lines_at_same_point(monkeypatch, flip):
+    """Crowded points use a vectorized search, which must give the same result as the loop."""
+    rng = np.random.default_rng(0)
+    # Rays 1.2° apart, half of them pointing inward, so each has one straight continuation.
+    rays = [100 * np.exp(1j * np.radians(1.2 * i)) for i in range(300)]
+    lines = [[0, p] if i >= 150 else [p, 0] for i, p in enumerate(rays)]
+    # Gaps of various lengths, ties, repeated points, dots, and single points.
+    gaps = rng.integers(-2, 3, (60, 2)) @ [0.05, 0.05j]
+    lines += [[gap, gap, gap + 10j] for gap in gaps]
+    lines += [[0, 0], [0.05, 0.05], [0]] * 5
+    lines = [lines[i] for i in rng.permutation(len(lines))]
+
+    vectorized = LineCollection(lines)
+    vectorized.merge(0.1, flip=flip)
+    monkeypatch.setattr("vpype.line_index._VECTORIZE_THRESHOLD", len(lines))
+    looped = LineCollection(lines)
+    looped.merge(0.1, flip=flip)
+
+    assert len(vectorized) < len(lines)
+    assert len(vectorized) == len(looped)
+    for line, expected in zip(vectorized, looped):
+        np.testing.assert_array_equal(line, expected)
+
+
+def test_line_collection_merge_many_lines_at_same_point_prefers_straight():
+    # The ray opposite to the first one is the last candidate.
+    rays = [[0, 10 * np.exp(1j * np.radians(angle))] for angle in range(0, 182, 2)]
+    lc = LineCollection(rays)
+    lc.merge(0.1)
+    np.testing.assert_array_equal(lc[0], [rays[-1][1], 0, 0, rays[0][1]])
+
+
+def test_line_collection_merge_many_lines_at_same_point_exact_tie():
+    """Distances must be rounded in the same way with and without vectorization."""
+    z = np.complex128(-0.12224312049589536 - 0.07694926076009523j)
+    lines = [[-1, 0], [z, z + 1], [abs(z), abs(z) + 1]] + [[0.14j, 1.14j]] * 60
+    lc = LineCollection(lines)
+    lc.merge(0.2, flip=False)
+    # Both are equally close, so the first one is used.
+    np.testing.assert_array_equal(lc[0][:4], [-1, 0, z, z + 1])
+
+
 def test_document_clone():
     doc = Document()
     doc.add(LineCollection([(0, 1)]), 1)
