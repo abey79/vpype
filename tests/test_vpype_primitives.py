@@ -43,7 +43,17 @@ def test_arc():
 
 @pytest.mark.parametrize(
     ("start", "stop"),
-    [(0, 360), (90, 450), (-180, 180), (360, 0), (0, -360), (45, 765)],
+    [
+        (0, 360),
+        (90, 450),
+        (-180, 180),
+        (360, 0),
+        (0, -360),
+        (45, 765),
+        # not exactly 360 degrees apart because of rounding errors
+        (152.2, 512.2),
+        (36, 396.00000000000006),
+    ],
 )
 def test_arc_full_turn(start, stop):
     line = vp.arc(1, 2, 4, 3, start, stop, 100)
@@ -56,5 +66,5 @@ def test_arc_full_turn(start, stop):
 
 @pytest.mark.parametrize("angle", [0, 45, -90, 360])
 def test_arc_identical_angles(angle):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must have different values"):
         vp.arc(0, 0, 1, 1, angle, angle)

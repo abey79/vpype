@@ -101,6 +101,9 @@ def arc(
     """Build an elliptical arc path. Zero angles refer to east of unit circle and positive
     values extend counter-clockwise.
 
+    If the angles differ by one or more full turns in either direction (e.g. 90 and 450, or 360
+    and 0), the result is a single, closed turn.
+
     Args:
         x: center X coordinate
         y: center Y coordinate
@@ -112,6 +115,9 @@ def arc(
 
     Returns:
         arc path
+
+    Raises:
+        :class:`ValueError`: if the start and stop angles are identical
     """
 
     def normalize_angle(a):
@@ -121,7 +127,9 @@ def arc(
             a += 360
         return a
 
-    full_turn = start != stop and (stop - start) % 360 == 0
+    # use a tolerance, as e.g. 512.2 - 152.2 is not exactly 360
+    turns = (stop - start) / 360
+    full_turn = round(turns) != 0 and math.isclose(turns, round(turns), abs_tol=1e-9)
     start = normalize_angle(start)
     stop = normalize_angle(stop)
     if full_turn:
