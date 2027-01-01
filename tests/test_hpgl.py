@@ -284,9 +284,9 @@ def test_hpgl_info_quiet(runner, simple_printer_config):
         [(15, 10), "simple"],
         [(20, 30), "simple_big"],
         [(30, 20), "simple_big"],
-        [(10.4, 14.6), "simple"],
-        [(14.6, 10.4), "simple"],
-        [(10.6, 15), None],
+        [(10.9, 14.1), "simple"],
+        [(14.1, 10.9), "simple"],
+        [(11.1, 15), None],
         [None, None],
     ],
 )
@@ -363,6 +363,22 @@ def test_hpgl_paper_size_inference_from_svg(runner, tmp_path, page_size, landsca
     )
     assert res.exit_code == 0
     assert hpgl_path.read_text() == expected_path.read_text()
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "expected_name"),
+    [
+        ("210mm", "297mm", "a4"),
+        ("595pt", "842pt", "a4"),
+        ("842pt", "1191pt", "a3"),
+        ("794px", "1123px", "a4"),
+        ("200mm", "297mm", None),
+    ],
+)
+def test_hpgl_paper_config_from_svg_size(width, height, expected_name):
+    page_size = (vp.convert_length(width), vp.convert_length(height))
+    pc = vp.config_manager.get_plotter_config("hp7475a").paper_config_from_size(page_size)
+    assert (pc.name if pc else None) == expected_name
 
 
 def test_hpgl_paper_size_inference_default_device(runner, tmp_path):

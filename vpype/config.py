@@ -129,7 +129,7 @@ class PlotterConfig:
     ) -> PaperConfig | None:
         """Look for a paper configuration matching ``page_size`` and return it if found.
 
-        The orientation is ignored, and sizes match if they are within half a pixel.
+        The orientation is ignored, and sizes match if they are within one pixel.
 
         Args:
             page_size: tuple of desired page size (may be ``None``, in which case ``None`` is
@@ -145,9 +145,9 @@ class PlotterConfig:
 
         def _isclose_tuple(a, b):
             # Sizes read from SVG files are slightly off due to unit conversion and rounding.
-            # Half a pixel (0.13mm) absorbs this and is far less than the gap between paper
-            # formats.
-            return all(math.isclose(aa, bb, rel_tol=0, abs_tol=0.5) for aa, bb in zip(a, b))
+            # One pixel (0.26mm) absorbs this, even for sizes rounded to whole points, and is
+            # far less than the gap between paper formats.
+            return all(math.isclose(aa, bb, rel_tol=0, abs_tol=1) for aa, bb in zip(a, b))
 
         for pc in self.paper_configs:
             if pc.paper_size is None:
