@@ -357,8 +357,9 @@ def test_hpgl_paper_size_inference_default_device(runner, tmp_path):
 def test_hpgl_paper_size_inference_fail(runner):
     res = runner.invoke(cli, "rect 5cm 5cm 5cm 5cm pagesize a6 write -f hpgl -d hp7475a -")
 
-    assert res.exit_code == 0  # this should probably be non-zero, see #131
+    assert res.exit_code == 2
     assert res.stdout.strip() == ""
+    assert "plotter page size could not be inferred" in " ".join(res.stderr.split())
 
 
 @pytest.mark.parametrize(

@@ -729,6 +729,18 @@ def test_write_layer_label_help_example(runner, capsys):
     assert 'inkscape:label="Pen 3"' in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("name", ["output", "output.dxf"])
+def test_write_unknown_format_error(runner, tmp_path, name):
+    first, second = tmp_path / name, tmp_path / "output.svg"
+    res = runner.invoke(
+        cli, ["line", "0", "0", "1cm", "1cm", "write", str(first), "write", str(second)]
+    )
+
+    assert res.exit_code == 2
+    assert "format could not be inferred or format unknown" in " ".join(res.stderr.split())
+    assert list(tmp_path.iterdir()) == []  # the pipeline stops there
+
+
 def test_write_non_ascii_layer_name(tmp_path):
     path = tmp_path / "output.svg"
     vpype_cli.execute(f"line 0 0 10 10 name 'Größe 線' write '{path}'")
