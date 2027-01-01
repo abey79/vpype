@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import io
+import sys
 
 import pytest
 
-from vpype_cli import DebugData, cli
+from vpype_cli import DebugData, cli, execute
 
 # noinspection PyProtectedMember
 from vpype_cli.cli import extract_arguments
@@ -38,3 +39,20 @@ def test_include(runner):
     # expecting 4x 100 random lines
     assert result.exit_code == 0
     assert data.count == 400
+
+
+def test_include_non_ascii(tmp_path):
+    path = tmp_path / "include.vpy"
+    path.write_text("line 0 0 10 10 name 'Größe 線'", encoding="utf-8")
+
+    doc = execute(f"-I '{path}'")
+    assert doc.layers[1].property("vp_name") == "Größe 線"
+
+
+def test_history_non_ascii(runner, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["vpype", "-H", "name", "線"])
+
+    assert runner.invoke(cli, "-H line 0 0 10 10").exit_code == 0
+    history = (tmp_path / "vpype_history.txt").read_text(encoding="utf-8")
+    assert history == "vpype -H name '線'\n"

@@ -6,6 +6,8 @@ import difflib
 import io
 import os
 import re
+import subprocess
+import sys
 
 import click
 import numpy as np
@@ -669,7 +671,7 @@ def test_read_single_layer_sets_source_properties():
 
 def test_read_stdin_sets_source_properties(monkeypatch):
     test_file = TEST_FILE_DIRECTORY / "misc" / "multilayer.svg"
-    monkeypatch.setattr("sys.stdin", io.StringIO(test_file.read_text()))
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(test_file.read_bytes())))
 
     doc = vpype_cli.execute("read -")
     assert vp.METADATA_FIELD_SOURCE not in doc.metadata
@@ -678,7 +680,7 @@ def test_read_stdin_sets_source_properties(monkeypatch):
 
 def test_read_single_layer_stdin_sets_source_properties(monkeypatch):
     test_file = TEST_FILE_DIRECTORY / "misc" / "multilayer.svg"
-    monkeypatch.setattr("sys.stdin", io.StringIO(test_file.read_text()))
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(test_file.read_bytes())))
 
     doc = vpype_cli.execute("read -l1 -")
     assert vp.METADATA_FIELD_SOURCE not in doc.metadata
@@ -688,7 +690,7 @@ def test_read_single_layer_stdin_sets_source_properties(monkeypatch):
 
 def test_read_by_attr_stdin_sets_source_properties(monkeypatch):
     test_file = TEST_FILE_DIRECTORY / "misc" / "multilayer.svg"
-    monkeypatch.setattr("sys.stdin", io.StringIO(test_file.read_text()))
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(test_file.read_bytes())))
 
     doc = vpype_cli.execute("read -a stroke -a fill -")
     assert vp.METADATA_FIELD_SOURCE not in doc.metadata
@@ -702,6 +704,48 @@ def test_write_layer_label_help_example(runner, capsys):
 
     vpype_cli.execute(f'line -l 3 0 0 10 10 write --layer-label "{label}" -f svg -')
     assert 'inkscape:label="Pen 3"' in capsys.readouterr().out
+
+
+def test_write_non_ascii_layer_name(tmp_path):
+    path = tmp_path / "output.svg"
+    vpype_cli.execute(f"line 0 0 10 10 name 'Größe 線' write '{path}'")
+
+    assert 'inkscape:label="Größe 線"' in path.read_text(encoding="utf-8")
+    assert vpype_cli.execute(f"read '{path}'").layers[1].property("vp_name") == "Größe 線"
+
+
+def test_write_read_non_ascii_pipe(tmp_path):
+    """Piping must not depend on the encoding of the standard streams."""
+    path = tmp_path / "output.svg"
+    env = {**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"}
+    vpype_cmd = [sys.executable, "-m", "vpype_cli"]
+
+    svg = subprocess.run(
+        [*vpype_cmd, *"line 0 0 10 10 name Größe-Á-線 write -f svg -".split()],
+        env=env,
+        stdout=subprocess.PIPE,
+        check=True,
+    ).stdout
+    assert 'inkscape:label="Größe-Á-線"' in svg.decode("utf-8")
+
+    subprocess.run(
+        [*vpype_cmd, "read", "-", "write", str(path)], env=env, input=svg, check=True
+    )
+    assert vpype_cli.execute(f"read '{path}'").layers[1].property("vp_name") == "Größe-Á-線"
+
+
+def test_read_stdin_declared_encoding(monkeypatch):
+    svg = """<?xml version="1.0" encoding="ISO-8859-1"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+  <g inkscape:groupmode="layer" inkscape:label="Größe">
+    <line x1="0" y1="0" x2="10" y2="10" stroke="black"/>
+  </g>
+</svg>"""
+    stdin = io.TextIOWrapper(io.BytesIO(svg.encode("latin-1")), encoding="utf-8")
+    monkeypatch.setattr("sys.stdin", stdin)
+
+    assert vpype_cli.execute("read -").layers[1].property("vp_name") == "Größe"
 
 
 def test_write_set_date(capsys):

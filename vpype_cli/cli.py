@@ -234,7 +234,7 @@ def cli(
     ctx.obj = cmd_string
 
     if history:
-        with open("vpype_history.txt", "a") as fp:
+        with open("vpype_history.txt", "a", encoding="utf-8") as fp:
             fp.write(cmd_string)
 
     if seed is None:
@@ -422,7 +422,7 @@ def preprocess_argument_list(args: list[str], cwd: str | None = None) -> list[st
                     file_path = os.path.join(cwd, file_path)
                 dir_path = os.path.dirname(file_path)
 
-                with open(file_path) as f:
+                with open(file_path, encoding="utf-8") as f:
                     result.extend(preprocess_argument_list(extract_arguments(f), dir_path))
         else:
             result.append(arg)

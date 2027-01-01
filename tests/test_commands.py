@@ -358,6 +358,33 @@ def test_scaleto_fit(runner):
     assert not data[1].bounds_within(0, 0, 20 * CM, 10 * CM)
 
 
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        ("line 0 0 10cm 0 scaleto -o 0 0 20cm 5cm", [0, 20 * CM]),
+        ("line 0 0 0 10cm scaleto -o 0 0 5cm 20cm", [0, 20j * CM]),
+        ("line 0 0 10cm 0 scaleto --fit-dimensions -o 0 0 20cm 5cm", [0, 20 * CM]),
+        ("line 1cm 1cm 1cm 1cm scaleto 20cm 5cm", [(1 + 1j) * CM, (1 + 1j) * CM]),
+        # the origin still applies along the axis without extent
+        ("line 0 1cm 10cm 1cm scaleto -o 0 0 20cm 5cm", [2j * CM, (20 + 2j) * CM]),
+        (
+            "line 0 1cm 10cm 1cm scaleto --fit-dimensions -o 0 0 20cm 5cm",
+            [1j * CM, (20 + 1j) * CM],
+        ),
+        # the rotations leave a tiny, non-zero height
+        (
+            "line 0 0 10cm 0 rotate 30 rotate -- -30 scaleto --fit-dimensions 20cm 5cm",
+            [-5 * CM, 15 * CM],
+        ),
+    ],
+)
+def test_scaleto_flat_geometries(args, expected):
+    """Straight lines are scaled along their only dimension, and dots are unchanged."""
+    doc = vpype_cli.execute(args)
+    assert len(doc.layers[1]) == 1
+    assert doc.layers[1][0] == pytest.approx(np.array(expected))
+
+
 def test_crop_cm(runner):
     res = runner.invoke(cli, "random -n 100 -a 10cm 10cm crop 2cm 2cm 8cm 8cm dbsample dbdump")
     data = DebugData.load(res.output)
@@ -615,6 +642,26 @@ def test_layout_tight():
     doc = vpype_cli.execute("rect 5cm 10cm 2cm 3cm layout -m 1cm tight")
     assert doc.bounds() == pytest.approx((CM, CM, 3 * CM, 4 * CM))
     assert doc.page_size == pytest.approx((4 * CM, 5 * CM))
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize(
+    ("line", "args", "expected", "page_size"),
+    [
+        ("5 0 5 100", "tight", [10 + 10j, 10 + 110j], (20, 120)),
+        ("0 5 100 5", "tight", [10 + 10j, 110 + 10j], (120, 20)),
+        ("5 5 5 5", "tight", [10 + 10j, 10 + 10j], (20, 20)),
+        # the rotations leave a tiny, non-zero width
+        ("5 0 5 100 rotate 30 rotate -- -30", "tight", [10 + 10j, 10 + 110j], (20, 120)),
+        ("5 0 5 100", "200x300", [100 + 10j, 100 + 290j], (200, 300)),
+        ("0 5 100 5", "200x300", [10 + 150j, 190 + 150j], (200, 300)),
+        ("5 5 5 5", "200x300", [100 + 150j, 100 + 150j], (200, 300)),
+    ],
+)
+def test_layout_fit_to_margins_zero_size(line, args, expected, page_size):
+    doc = vpype_cli.execute(f"line {line} layout -m 10 {args}")
+    assert doc.layers[1][0] == pytest.approx(np.array(expected))
+    assert doc.page_size == pytest.approx(page_size)
 
 
 def test_layout_no_bbox():
