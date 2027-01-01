@@ -30,14 +30,13 @@ class LineIndex:
     def __init__(self, lines: Iterable[np.ndarray], reverse: bool = False):
         self.lines = [line for line in lines if len(line) > 0]
         self.reverse = reverse
+        # endpoints and directions by orientation, see `_endpoint_arrays()`
+        self._endpoint_cache: dict[bool, tuple[np.ndarray, np.ndarray]] = {}
         self._make_index()
 
     def _make_index(self) -> None:
         logging.info(f"LineIndex: creating index for {len(self.lines)} lines")
         self.available = np.ones(shape=len(self.lines), dtype=bool)
-
-        # endpoints and directions by orientation, see `_endpoint_arrays()`
-        self._endpoint_cache: dict[bool, tuple[np.ndarray, np.ndarray]] = {}
 
         # create rtree index
         self.index = KDTree(
@@ -54,6 +53,10 @@ class LineIndex:
 
     def _reindex(self) -> None:
         self.lines = [line for idx, line in enumerate(self.lines) if self.available[idx]]
+        self._endpoint_cache = {
+            reverse: (endpoints[self.available], directions[self.available])
+            for reverse, (endpoints, directions) in self._endpoint_cache.items()
+        }
         self._make_index()
 
     def __len__(self) -> int:
@@ -139,7 +142,9 @@ class LineIndex:
         """
         idxs = idxs[self.available[idxs]]
         endpoints, directions = self._endpoint_arrays(reverse=reverse)
-        distances = np.abs(endpoints[idxs] - p)
+        # `np.hypot()` rounds like `abs()` on a scalar, unlike `np.abs()`, so ties are kept.
+        deltas = endpoints[idxs] - p
+        distances = np.hypot(deltas.real, deltas.imag)
         within = distances < max_dist
         idxs, distances = idxs[within], distances[within]
         if len(idxs) == 0:

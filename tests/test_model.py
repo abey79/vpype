@@ -493,6 +493,16 @@ def test_line_collection_merge_many_lines_at_same_point_prefers_straight():
     np.testing.assert_array_equal(lc[0], [rays[-1][1], 0, 0, rays[0][1]])
 
 
+def test_line_collection_merge_many_lines_at_same_point_exact_tie():
+    """Distances must be rounded in the same way with and without vectorization."""
+    z = np.complex128(-0.12224312049589536 - 0.07694926076009523j)
+    lines = [[-1, 0], [z, z + 1], [abs(z), abs(z) + 1]] + [[0.14j, 1.14j]] * 60
+    lc = LineCollection(lines)
+    lc.merge(0.2, flip=False)
+    # Both are equally close, so the first one is used.
+    np.testing.assert_array_equal(lc[0][:4], [-1, 0, z, z + 1])
+
+
 def test_document_clone():
     doc = Document()
     doc.add(LineCollection([(0, 1)]), 1)
