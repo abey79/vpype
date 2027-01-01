@@ -466,7 +466,7 @@ def test_line_collection_merge_many_lines_at_same_point(monkeypatch, flip):
     rng = np.random.default_rng(0)
     # Rays 1.2° apart, half of them pointing inward, so each has one straight continuation.
     rays = [100 * np.exp(1j * np.radians(1.2 * i)) for i in range(300)]
-    lines = [[0, p] if i % 2 else [p, 0] for i, p in enumerate(rays)]
+    lines = [[0, p] if i >= 150 else [p, 0] for i, p in enumerate(rays)]
     # Gaps of various lengths, ties, repeated points, dots, and single points.
     gaps = rng.integers(-2, 3, (60, 2)) @ [0.05, 0.05j]
     lines += [[gap, gap, gap + 10j] for gap in gaps]
