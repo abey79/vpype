@@ -103,6 +103,26 @@ def test_write_is_idempotent(runner, path, tmp_path):  # pragma: no cover
             </g>""",
             0,
         ),
+        ('<circle cx="500" cy="500" r="40" stroke="red" stroke-opacity="0" fill="none"/>', 0),
+        ('<circle cx="500" cy="500" r="40" style="stroke:#f000;fill:rgba(0,0,0,0)"/>', 0),
+        ('<circle cx="500" cy="500" r="40" stroke="rgb(1 2 3 / 0)" fill="none"/>', 0),
+        ('<circle cx="500" cy="500" r="40" stroke="none" fill="rgb(1 2 3 / 0%)"/>', 0),
+        ('<circle cx="500" cy="500" r="40" fill="transparent"/>', 0),
+        ('<circle cx="500" cy="500" r="40" opacity="0"/>', 0),
+        ('<g style="opacity:0"><circle cx="500" cy="500" r="40" stroke="red"/></g>', 0),
+        ('<line x2="40" stroke="red" stroke-opacity="0"/>', 0),
+        ('<circle cx="500" cy="500" r="40" stroke="red" stroke-opacity="0" fill="blue"/>', 1),
+        ('<circle cx="500" cy="500" r="40" stroke="red" fill="blue" fill-opacity="0"/>', 1),
+        ('<circle cx="500" cy="500" r="40" stroke="red" stroke-opacity="0"/>', 1),
+        (
+            '<circle cx="500" cy="500" r="40" stroke="#ff000001" fill="none"/>',
+            1,
+        ),
+        ('<circle cx="500" cy="500" r="40" opacity="0.5"/>', 1),
+        ('<circle cx="500" cy="500" r="40" opacity="invalid"/>', 1),
+        ('<circle cx="500" cy="500" r="40" stroke="none" fill="none"/>', 1),
+        ('<text x="500" y="500">Hello</text><circle cx="500" cy="500" r="40"/>', 1),
+        ('<circle cx="500" cy="500" r="40" fill="none"/>', 1),
     ],
 )
 def test_read_svg_visibility(svg_content, line_count, tmp_path):
@@ -115,6 +135,9 @@ def test_read_svg_visibility(svg_content, line_count, tmp_path):
     path = _write_svg_file(tmp_path, svg)
     lc, _, _ = vp.read_svg(path, 1.0)
     assert len(lc) == line_count
+    assert sum(map(len, vp.read_multilayer_svg(path, 1.0).layers.values())) == line_count
+    doc = vp.read_svg_by_attributes(path, ["stroke"], 1.0)
+    assert sum(map(len, doc.layers.values())) == line_count
 
 
 DEFAULT_WIDTH = 666
