@@ -425,7 +425,10 @@ def _get_source(file: str | TextIO | BinaryIO) -> pathlib.Path | None:
 
 
 def _parse_svg(
-    file: str | TextIO, default_width: float | None, default_height: float | None, ppi: float
+    file: str | TextIO | BinaryIO,
+    default_width: float | None,
+    default_height: float | None,
+    ppi: float,
 ) -> svgelements.SVG:
     """Parse an SVG drawn at ``ppi`` pixels per inch, and scale it to vpype's 96 ppi.
 
