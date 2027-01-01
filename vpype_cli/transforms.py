@@ -182,17 +182,20 @@ def scaleto(
     width = bounds[2] - bounds[0]
     height = bounds[3] - bounds[1]
 
-    # a straight line or a dot has no extent to scale along one or both axes
-    factor_x = dim[0] / width if width > 0 else None
-    factor_y = dim[1] / height if height > 0 else None
-    if not fit_dimensions:
-        factor_x = factor_y = min(
-            (factor for factor in (factor_x, factor_y) if factor is not None), default=None
+    # A straight line or a dot has no extent to scale along one or both axes. The tolerance (in
+    # pixels) ignores the tiny extent left by rounding errors, e.g. after a rotation.
+    min_extent = 1e-9
+    if fit_dimensions:
+        factors = (
+            dim[0] / width if width > min_extent else 1.0,
+            dim[1] / height if height > min_extent else 1.0,
         )
-    factors = (
-        1.0 if factor_x is None else factor_x,
-        1.0 if factor_y is None else factor_y,
-    )
+    else:
+        scale = min(
+            (d / extent for d, extent in zip(dim, (width, height)) if extent > min_extent),
+            default=1.0,
+        )
+        factors = scale, scale
 
     for vid in layer_ids:
         lc = document[vid]

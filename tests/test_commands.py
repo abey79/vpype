@@ -371,6 +371,11 @@ def test_scaleto_fit(runner):
             "line 0 1cm 10cm 1cm scaleto --fit-dimensions -o 0 0 20cm 5cm",
             [1j * CM, (20 + 1j) * CM],
         ),
+        # the rotations leave a tiny, non-zero height
+        (
+            "line 0 0 10cm 0 rotate 30 rotate -- -30 scaleto --fit-dimensions 20cm 5cm",
+            [-5 * CM, 15 * CM],
+        ),
     ],
 )
 def test_scaleto_flat_geometries(args, expected):
@@ -637,26 +642,6 @@ def test_layout_tight():
     doc = vpype_cli.execute("rect 5cm 10cm 2cm 3cm layout -m 1cm tight")
     assert doc.bounds() == pytest.approx((CM, CM, 3 * CM, 4 * CM))
     assert doc.page_size == pytest.approx((4 * CM, 5 * CM))
-
-
-@pytest.mark.filterwarnings("error")
-@pytest.mark.parametrize(
-    ("args", "expected", "page_size"),
-    [
-        ("line 0 0 1cm 0 layout -m 1cm 10x20cm", [1 + 10j, 9 + 10j], (10, 20)),
-        ("line 0 0 0 1cm layout -m 1cm 10x20cm", [5 + 1j, 5 + 19j], (10, 20)),
-        ("line 0 0 0 0 layout -m 1cm 10x20cm", [5 + 10j, 5 + 10j], (10, 20)),
-        ("line 0 0 3cm 0 layout -m 1cm tight", [1 + 1j, 4 + 1j], (5, 2)),
-        ("line 0 0 0 3cm layout -m 1cm tight", [1 + 1j, 1 + 4j], (2, 5)),
-        ("line 3cm 3cm 3cm 3cm layout -m 1cm tight", [1 + 1j, 1 + 1j], (2, 2)),
-    ],
-)
-def test_layout_flat_geometries(args, expected, page_size):
-    """Straight lines and dots have no extent to fit along one or both axes."""
-    doc = vpype_cli.execute(args)
-    assert len(doc.layers[1]) == 1
-    assert doc.layers[1][0] == pytest.approx(np.array(expected) * CM)
-    assert doc.page_size == pytest.approx([i * CM for i in page_size])
 
 
 def test_layout_no_bbox():

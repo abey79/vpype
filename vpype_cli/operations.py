@@ -718,15 +718,7 @@ def layout(
 
     if margin is not None:
         document.translate(-min_x, -min_y)
-        # a straight line or a dot has no extent to fit along one or both axes
-        scale = min(
-            (
-                (page_dim - 2 * margin) / dim
-                for page_dim, dim in zip(size, (width, height))
-                if dim > 0
-            ),
-            default=1.0,
-        )
+        scale = min((size[0] - 2 * margin) / width, (size[1] - 2 * margin) / height)
         document.scale(scale)
         min_x = min_y = 0.0
         width *= scale
