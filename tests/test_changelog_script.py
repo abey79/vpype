@@ -12,17 +12,12 @@ import pytest
 
 SCRIPT = Path(__file__).parent.parent / "scripts" / "changelog.py"
 
-# TODO(#894): after 1.16.0, drop the `* ...` placeholder
 CHANGELOG = """\
 # Change log
 
 ## 1.1.0
 
 Release date: UNRELEASED
-
-### New features and improvements
-
-* ...
 
 ### Bug fixes
 

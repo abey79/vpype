@@ -54,8 +54,6 @@ PULL_URL = f"{GITHUB_URL}/abey79/vpype/pull"
 # Authors who are not thanked in the changelog (bots never are).
 NO_ACKNOWLEDGEMENT = {"abey79"}
 
-# TODO(#894): remove after 1.16.0
-PLACEHOLDER = "* ..."
 PARAGRAPH_BREAK_RE = re.compile(r"\n(?:[ \t]*\n)+")
 # list items, headings, and code fences
 BLOCK_START_RE = re.compile(r"^\s*(?:(?:[*+-]|\d+[.)]|#+)\s|```|~~~)", re.MULTILINE)
@@ -360,7 +358,6 @@ def merge_into_changelog(
             preamble.append(line)
 
     def strip(block: list[str]) -> list[str]:
-        block = [line for line in block if line.rstrip() != PLACEHOLDER]
         while block and not block[0].strip():
             block.pop(0)
         while block and not block[-1].strip():
