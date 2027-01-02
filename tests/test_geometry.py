@@ -156,6 +156,12 @@ def test_round_corners_closed(start):
 
     assert line[0] == line[-1]
     assert vp.line_length(line) == pytest.approx(4 * 6 + 2 * np.pi * 2, rel=1e-3)
+    # all points are on the arcs, including both ends of each straight side
+    centers = np.array([2 + 2j, 8 + 2j, 8 + 8j, 2 + 8j])
+    distances = np.min(np.abs(line[:, None] - centers), axis=1)
+    assert distances == pytest.approx(2, rel=1e-3)
+    for point in [2, 8, 10 + 2j, 10 + 8j, 8 + 10j, 2 + 10j, 8j, 2j]:
+        assert np.min(_distances_to(line, point)) == pytest.approx(0, abs=1e-9)
 
 
 def test_round_corners_closed_seam_not_on_corner():
@@ -189,6 +195,7 @@ def test_round_corners_next_to_curve():
     [
         ([], {}),
         ([0, 10], {}),
+        ([1, 1], {}),  # dot
         ([0, 10, 0], {}),  # U-turn
         ([0, 10, 0], {"tolerance": 0}),
         ([0, 10, 20 + 5j], {}),  # turns by less than 30°

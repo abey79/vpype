@@ -274,18 +274,14 @@ def _remove_small_steps(
         corners = np.abs(_turn_angles(points, closed)) > min_turn
         short = np.abs(np.roll(points, -1) - points) < tolerance
         short &= corners & np.roll(corners, -1)
-        if not closed:
-            short[-1] = False
         # consecutive short segments are removed one at a time, as they may add up
         idx = np.flatnonzero(short & ~np.roll(short, 1))
         if len(idx) == 0:
             break
-        # remove the segment's end point, unless it is the end of the path
-        drop = (idx + 1) % len(points)
-        if not closed:
-            drop[drop == len(points) - 1] -= 1
+        # the ends of open paths are not corners, so they are never removed
+        points = np.delete(points, (idx + 1) % len(points))
         # removing the tip of a small spike leaves two identical points
-        points = _remove_duplicates(np.delete(points, drop), closed)
+        points = _remove_duplicates(points, closed)
     return points
 
 
