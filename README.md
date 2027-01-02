@@ -258,7 +258,7 @@ and much more.
 
 #### Plotting optimization
 
-- **Line merging** with optional path reversal and configurable merging threshold ([`linemerge`](https://vpype.readthedocs.io/en/latest/reference.html#linemerge)).
+- **Line merging** with optional path reversal, adjustable distance tolerance, and an optional turn angle limit ([`linemerge`](https://vpype.readthedocs.io/en/latest/reference.html#linemerge)).
 - **Line sorting** with optional path reversal ([`linesort`](https://vpype.readthedocs.io/en/latest/reference.html#linesort)).
 - **Line simplification** with adjustable accuracy ([`linesimplify`](https://vpype.readthedocs.io/en/latest/reference.html#linesimplify)).
 - Closed paths' **seam location randomization**, to reduce the visibility of pen-up/pen-down artifacts ([`reloop`](https://vpype.readthedocs.io/en/latest/reference.html#reloop)).

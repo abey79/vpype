@@ -529,10 +529,20 @@
     tolerance, straight continuations are preferred; otherwise the closest
     endpoint is used.
   
+    Use `--max-angle` to limit the turn between endpoint tangents (0 degrees means
+    straight, 180 degrees means a U-turn). This excludes joins with undefined
+    tangents or turns above the limit. Smaller turns are preferred, but among
+    allowed turns of up to 1 degree, the closest endpoint wins.
+  
+    For straight continuations, try `linemerge --max-angle 1` rather than 0 to
+    allow for rounding in the input coordinates.
+  
   Options:
     -t, --tolerance LENGTH  Maximum distance between two line endings that should
                             be merged.
     -f, --no-flip           Disable reversing stroke direction for merging.
+    --max-angle ANGLE       Maximum turn angle between endpoint tangents, from 0
+                            to 180 degrees.
     -l, --layer LID         Target layer(s) or 'all'.
     --help                  Show this message and exit.
   

@@ -480,6 +480,29 @@ def test_linemerge_prefers_straight_continuation():
 
 
 @pytest.mark.parametrize(
+    ("option", "expected"),
+    [
+        ("", [[0, 10, 10, 10 + 10j], [10.1, 20 + 1j]]),
+        ("--max-angle 10", [[0, 10, 10.1, 20 + 1j], [10, 10 + 10j]]),
+        ("--max-angle 0.2rad", [[0, 10, 10.1, 20 + 1j], [10, 10 + 10j]]),
+        ("--max-angle 5", [[0, 10], [10, 10 + 10j], [10.1, 20 + 1j]]),
+    ],
+)
+def test_linemerge_max_angle(option, expected):
+    doc = execute(f"line 0 0 10 0 line 10 0 10 10 line 10.1 0 20 1 linemerge -t 0.2 {option}")
+    assert len(doc[1]) == len(expected)
+    for line, expected_line in zip(doc[1], expected):
+        np.testing.assert_array_equal(line, expected_line)
+
+
+@pytest.mark.parametrize("angle", ["-1", "181"])
+def test_linemerge_invalid_max_angle(runner, angle):
+    res = runner.invoke(cli, f"line 0 0 10 0 linemerge --max-angle={angle}")
+    assert res.exit_code != 0
+    assert "between 0 and 180" in res.output
+
+
+@pytest.mark.parametrize(
     "lines",
     [
         " ".join(s)

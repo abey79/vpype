@@ -138,8 +138,18 @@ def trim(
 @click.option(
     "-f", "--no-flip", is_flag=True, help="Disable reversing stroke direction for merging."
 )
+@click.option(
+    "--max-angle",
+    type=AngleType(),
+    help="Maximum turn angle between endpoint tangents, from 0 to 180 degrees.",
+)
 @layer_processor
-def linemerge(lines: vp.LineCollection, tolerance: float, no_flip: bool = True):
+def linemerge(
+    lines: vp.LineCollection,
+    tolerance: float,
+    no_flip: bool = True,
+    max_angle: float | None = None,
+):
     """Merge lines whose endings and starts overlap or are very close.
 
     By default, `linemerge` considers both directions of a stroke and may reverse a stroke to
@@ -149,9 +159,23 @@ def linemerge(lines: vp.LineCollection, tolerance: float, no_flip: bool = True):
     By default, gaps of maximum 0.05mm are considered for merging. This can be controlled with
     the `--tolerance` option. If multiple endpoints are within tolerance, straight
     continuations are preferred; otherwise the closest endpoint is used.
+
+    Use `--max-angle` to limit the turn between endpoint tangents (0 degrees means straight,
+    180 degrees means a U-turn). This excludes joins with undefined tangents or turns above
+    the limit. Smaller turns are preferred, but among allowed turns of up to 1 degree,
+    the closest endpoint wins.
+
+    For straight continuations, try `linemerge --max-angle 1` rather than 0 to allow for
+    rounding in the input coordinates.
     """
 
-    lines.merge(tolerance=tolerance, flip=not no_flip)
+    if max_angle is not None and not 0 <= max_angle <= 180:
+        raise click.BadParameter("must be between 0 and 180 degrees", param_hint="--max-angle")
+    lines.merge(
+        tolerance=tolerance,
+        flip=not no_flip,
+        max_angle=None if max_angle is None else math.radians(max_angle),
+    )
     return lines
 
 

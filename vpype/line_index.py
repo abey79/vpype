@@ -79,16 +79,22 @@ class LineIndex:
         return self.lines[idx]
 
     def _find_best_join(
-        self, line: np.ndarray, max_dist: float, *, prepend: bool, flip: bool
+        self,
+        line: np.ndarray,
+        max_dist: float,
+        *,
+        prepend: bool,
+        flip: bool,
+        max_angle: float | None = None,
     ) -> tuple[int | None, bool]:
-        """Prefer a straight continuation over a closer turn within the distance limit.
+        """Find the best continuation within the distance and optional turn-angle limits.
 
         The index must have been created with `reverse=True`.
         """
         p = line[0] if prepend else line[-1]
         inward = self._endpoint_direction(line, reverse=not prepend)
         direction = -inward if inward is not None else None
-        best: tuple[bool, float, bool, int] | None = None
+        best: tuple[float, float, bool, int] | None = None
 
         for index, reverse in ((self.index, False), (self.rindex, True)):
             if not flip and reverse != prepend:
@@ -98,10 +104,17 @@ class LineIndex:
                 # Used lines are still in the index, so drop them once they are the majority.
                 if 2 * len(self) < len(self.lines):
                     self._reindex()
-                    return self._find_best_join(line, max_dist, prepend=prepend, flip=flip)
+                    return self._find_best_join(
+                        line, max_dist, prepend=prepend, flip=flip, max_angle=max_angle
+                    )
                 # Many lines share this point: only keep the best one for the loop below.
                 candidates = self._best_candidate(
-                    np.array(candidates), p, direction, max_dist, reverse=reverse
+                    np.array(candidates),
+                    p,
+                    direction,
+                    max_dist,
+                    reverse=reverse,
+                    max_angle=max_angle,
                 )
             for idx in candidates:
                 if not self.available[idx]:
@@ -112,14 +125,24 @@ class LineIndex:
                 if distance >= max_dist:
                     continue
                 other_direction = self._endpoint_direction(other, reverse=reverse)
-                straight = (
-                    direction is not None
-                    and other_direction is not None
-                    and abs(cmath.phase(other_direction / direction)) <= _STRAIGHT_ANGLE
-                )
-                # Prioritize co-linear, same-direction tangents; otherwise retain proximity.
+                if max_angle is not None:
+                    if direction is None or other_direction is None:
+                        continue
+                    angle = np.abs(np.angle(np.divide(other_direction, direction)))
+                    if not (angle <= max_angle or abs(angle - max_angle) <= 1e-12):
+                        continue
+                    # Round only for ranking, so symmetric turns tie despite floating error.
+                    priority = 0.0 if angle <= _STRAIGHT_ANGLE else float(np.round(angle, 12))
+                else:
+                    straight = (
+                        direction is not None
+                        and other_direction is not None
+                        and abs(cmath.phase(other_direction / direction)) <= _STRAIGHT_ANGLE
+                    )
+                    priority = float(not straight)
+
                 # If both orientations are tied, prefer forward, then the original index.
-                key = (not straight, distance, reverse, idx)
+                key = (priority, distance, reverse, idx)
                 if best is None or key < best:
                     best = key
 
@@ -135,6 +158,7 @@ class LineIndex:
         max_dist: float,
         *,
         reverse: bool,
+        max_angle: float | None,
     ) -> list[int]:
         """Vectorized equivalent of the ranking in `_find_best_join()`, for one orientation.
 
@@ -150,7 +174,18 @@ class LineIndex:
         if len(idxs) == 0:
             return []
 
-        if direction is not None:
+        if max_angle is not None:
+            if direction is None:
+                return []
+            angles = np.abs(np.angle(directions[idxs] / direction))
+            allowed = (angles <= max_angle) | (np.abs(angles - max_angle) <= 1e-12)
+            if not allowed.any():
+                return []
+            idxs, distances, angles = idxs[allowed], distances[allowed], angles[allowed]
+            priorities = np.where(angles <= _STRAIGHT_ANGLE, 0.0, np.round(angles, 12))
+            best = priorities == priorities.min()
+            idxs, distances = idxs[best], distances[best]
+        elif direction is not None:
             # Undefined directions are NaN, which never compares as straight.
             straight = np.abs(np.angle(directions[idxs] / direction)) <= _STRAIGHT_ANGLE
             if straight.any():

@@ -428,16 +428,24 @@ class LineCollection(_MetadataMixin):
         """
         self._lines = [line for line in self._lines if key(line)]
 
-    def merge(self, tolerance: float, flip: bool = True) -> None:
+    def merge(
+        self, tolerance: float, flip: bool = True, *, max_angle: float | None = None
+    ) -> None:
         """Merge lines whose endings overlap or are very close.
 
         When several endings are within tolerance, straight continuations are preferred.
-        If none exists, the closest ending is used.
+        If none exists, the closest ending is used. With an explicit maximum turn angle,
+        joins with undefined endpoint tangents or turns exceeding the limit are rejected.
+        Among the remaining joins, smaller turns are preferred. Turns up to 1° count as
+        straight for ranking only, so the closest of these endings wins.
 
         Args:
             tolerance: max distance between line ending that may be merged
             flip: allow flipping line direction for further merging
+            max_angle: optional inclusive maximum turn angle in radians, from 0 to pi
         """
+        if max_angle is not None and not 0 <= max_angle <= math.pi:
+            raise ValueError("max_angle must be between 0 and pi radians")
         if len(self) < 2:
             return
 
@@ -465,13 +473,17 @@ class LineCollection(_MetadataMixin):
             # we append to `line` until we dont find anything to add
             while True:
                 # try appending
-                idx, reverse = index._find_best_join(line, tolerance, prepend=False, flip=flip)
+                idx, reverse = index._find_best_join(
+                    line, tolerance, prepend=False, flip=flip, max_angle=max_angle
+                )
                 if idx is not None:
                     line = _merge_line(line, idx, reverse=reverse)
                     continue
 
                 # try pre-pending
-                idx, reverse = index._find_best_join(line, tolerance, prepend=True, flip=flip)
+                idx, reverse = index._find_best_join(
+                    line, tolerance, prepend=True, flip=flip, max_angle=max_angle
+                )
                 if idx is not None:
                     line = _merge_line(line, idx, prepend=True, reverse=not reverse)
                     continue
