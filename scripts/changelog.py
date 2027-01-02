@@ -4,12 +4,13 @@ Each user-facing change is described by a fragment in `changelog.d/` (see its RE
 PRs with the `bug` label need no fragment: their title is used instead.
 PRs with the `exclude from changelog` label are left out.
 
-At release time, `build` adds the PR numbers and contributor acknowledgements, merges the
+At release time, `build` adds links to the PRs and their contributors, merges the
 entries into the release's section of `CHANGELOG.md`, and deletes the fragments.
 It can run several times for the same version, e.g. once per release candidate: existing
 entries are kept as they are, and new ones are added.
 
 `notes` checks that the changelog is ready for a release, and prints its release notes.
+There, the links added by `build` are plain `#123` and `@user`, which GitHub links by itself.
 
 Usage:
     python scripts/changelog.py check
@@ -47,6 +48,9 @@ SECTIONS: dict[EntryType, str] = {
 BUG_LABEL = "bug"
 EXCLUDE_LABEL = "exclude from changelog"
 
+GITHUB_URL = "https://github.com"
+PULL_URL = f"{GITHUB_URL}/abey79/vpype/pull"
+
 # Authors who are not thanked in the changelog (bots never are).
 NO_ACKNOWLEDGEMENT = {"abey79"}
 
@@ -56,6 +60,9 @@ PARAGRAPH_BREAK_RE = re.compile(r"\n(?:[ \t]*\n)+")
 # list items, headings, and code fences
 BLOCK_START_RE = re.compile(r"^\s*(?:(?:[*+-]|\d+[.)]|#+)\s|```|~~~)", re.MULTILINE)
 PR_SUBJECT_RE = re.compile(r"\(#(\d+)\)$|^Merge pull request #(\d+) ")
+# links made by `_pr_link` and `_user_link`
+PR_LINK_RE = re.compile(rf"\[(#(\d+))\]\({re.escape(PULL_URL)}/\2\)")
+USER_LINK_RE = re.compile(rf"\[(@([\w-]+))\]\({re.escape(GITHUB_URL)}/\2\)")
 
 
 class ChangelogError(Exception):
@@ -92,9 +99,9 @@ class Entry:
     def render(self) -> list[str]:
         """Render as a bullet, with any extra paragraphs indented below it."""
         first, *rest = PARAGRAPH_BREAK_RE.split(self.text, maxsplit=1)
-        refs = [f"#{n}" for n in self.prs]
+        refs = [_pr_link(n) for n in self.prs]
         if self.authors:
-            refs.append("thanks to " + _join_names([f"@{a}" for a in self.authors]))
+            refs.append("thanks to " + _join_names([_user_link(a) for a in self.authors]))
         bullet = "* " + " ".join(first.split())
         if refs:
             bullet += f" ({', '.join(refs)})"
@@ -104,6 +111,22 @@ class Entry:
             lines += [f"  {line}" if line.strip() else "" for line in rest[0].splitlines()]
             lines.append("")
         return lines
+
+
+def _pr_link(number: int) -> str:
+    return f"[#{number}]({PULL_URL}/{number})"
+
+
+def _user_link(login: str) -> str:
+    return f"[@{login}]({GITHUB_URL}/{login})"
+
+
+def _unlink_references(text: str) -> str:
+    """Turn PR and user links back into `#123` and `@user`, leaving other links alone.
+
+    GitHub only lists the contributors of a release if they are mentioned without a link.
+    """
+    return USER_LINK_RE.sub(r"\1", PR_LINK_RE.sub(r"\1", text))
 
 
 def _join_names(names: list[str]) -> str:
@@ -394,7 +417,7 @@ def release_notes(changelog_text: str, version: str) -> str:
     notes = match.group(2).strip()
     if not notes:
         raise ChangelogError(f"the section for {final} is empty")
-    return notes + "\n"
+    return _unlink_references(notes) + "\n"
 
 
 def cmd_notes(args: argparse.Namespace) -> int:

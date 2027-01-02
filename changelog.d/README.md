@@ -23,7 +23,7 @@ Do not rename existing fragments, as their earlier PRs would no longer be listed
 
 While a release is being prepared on its `release/X.Y.Z` branch, PRs to `master` must add a new fragment rather than edit an existing one, which may already be released.
 
-Fragments are deleted once a release candidate includes them. To change such an entry, edit it directly in `CHANGELOG.md` and add the PR number by hand. The PR then needs the `exclude from changelog` label.
+Fragments are deleted once a release candidate includes them. To change such an entry, edit it directly in `CHANGELOG.md` and add the PR by hand, as a link: `[#123](https://github.com/abey79/vpype/pull/123)` (and `[@user](https://github.com/user)` for a contributor). The PR then needs the `exclude from changelog` label.
 
 A PR needs no fragment if a maintainer sets one of these labels:
 
