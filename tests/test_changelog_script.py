@@ -256,6 +256,23 @@ alt="A &quot;star&quot; &amp; a square">
     assert build("1.2.0rc2") == f"{rc2}\n* Removed `baz` ({pr_link(4)}, thanks to {alice})"
 
 
+def test_build_reports_missing_prs(changelog, tmp_path, monkeypatch, capsys):
+    """PRs without a fragment or a label are reported, unless they are already listed."""
+    labels = {2: [], 3: [], 4: ["bug"], 5: ["exclude from changelog"]}
+    labels |= {6: ["dependencies"], 7: []}
+    write_fragment(tmp_path, "foo.md", "feature", "Added `foo`")
+    for n in (*labels, 8):
+        commit(tmp_path, f"PR {n} (#{n})")  # the fragment is part of #2
+    prs = {n: changelog.PullRequest(n, f"PR {n}", set(ls), None) for n, ls in labels.items()}
+    monkeypatch.setattr(changelog, "fetch_merged_prs", lambda _: prs)
+    fragments = [changelog.parse_fragment(p) for p in changelog.fragment_paths()]
+    changelog.collect_entries(fragments, CHANGELOG.replace("#2", "#3"), "1.1.0")
+    assert capsys.readouterr().err.splitlines() == [
+        "warning: #8 not found on GitHub, check if it needs an entry: PR 8 (#8)",
+        "warning: #7 has no fragment or label: PR 7",
+    ]
+
+
 @pytest.mark.parametrize("ref", ["#4", pr_link(4)])
 def test_build_recognizes_listed_prs(changelog, tmp_path, monkeypatch, ref):
     """PRs are listed once, whether the changelog has their plain number or a link."""

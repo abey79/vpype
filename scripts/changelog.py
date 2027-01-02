@@ -55,6 +55,7 @@ BREAKING_INTRO = "Some of the changes below can affect existing scripts and pipe
 
 BUG_LABEL = "bug"
 EXCLUDE_LABEL = "exclude from changelog"
+DEPENDENCIES_LABEL = "dependencies"  # set by Dependabot
 
 GITHUB_URL = "https://github.com"
 PULL_URL = f"{GITHUB_URL}/abey79/vpype/pull"
@@ -284,8 +285,8 @@ def pr_number(subject: str) -> int | None:
 
 def fetch_merged_prs(since_tag: str) -> dict[int, PullRequest]:
     """Fetch the PRs merged since `since_tag` with a single `gh` call."""
-    # PRs may have been merged to `master` before the tag was created on its release branch. Use
-    # the author dates, which cherry-picks preserve, with a margin for time zones.
+    # PRs may have been merged to `master` before the tag was created on its release branch.
+    # Use the author dates, which cherry-picks preserve, with a margin for time zones.
     days = _git("log", "--format=%as", f"{since_tag}..HEAD").split()
     days = days or [_git("log", "-1", "--format=%as", since_tag).strip()]
     since = date.fromisoformat(min(days)) - timedelta(days=1)
@@ -317,7 +318,10 @@ def collect_entries(
     for _, _, subject in (c.partition(" ") for c in commits):
         n = pr_number(subject)
         if n is not None and n not in prs:
-            print(f"warning: #{n} not found on GitHub, check its entry", file=sys.stderr)
+            print(
+                f"warning: #{n} not found on GitHub, check if it needs an entry: {subject}",
+                file=sys.stderr,
+            )
 
     def released(n: int) -> bool:
         """Whether the PR is already in the changelog, e.g. from a release candidate."""
@@ -359,7 +363,9 @@ def collect_entries(
             continue
         if done:
             refs = ", ".join(f"#{n}" for n in done)
-            print(f"warning: {rel} is partly released ({refs}), edit its entry", file=sys.stderr)
+            print(
+                f"warning: {rel} is partly released ({refs}), edit its entry", file=sys.stderr
+            )
         entry = make_entry(fragment.type, fragment.text, pr_numbers, first)
         entry.image, entry.image_alt = fragment.image, fragment.image_alt
         entry.breaking = fragment.breaking
@@ -376,6 +382,16 @@ def collect_entries(
             and not released(n)
         ):
             entries.append(make_entry("bugfix", prs[n].title, [n], i))
+
+    for n in dict.fromkeys(pr_number(c.partition(" ")[2]) for c in commits):
+        if (
+            n is not None
+            and n in prs
+            and not prs[n].labels & {BUG_LABEL, EXCLUDE_LABEL, DEPENDENCIES_LABEL}
+            and n not in prs_with_fragment
+            and not released(n)
+        ):
+            print(f"warning: #{n} has no fragment or label: {prs[n].title}", file=sys.stderr)
 
     return sorted(entries, key=lambda e: e.order)
 

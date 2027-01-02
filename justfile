@@ -22,13 +22,13 @@ download-snapshots run_id:
 
 # fix lint errors where possible and format the code (ruff)
 format:
-  uv run ruff check --fix --output-format=full vpype vpype_cli vpype_viewer tests
-  uv run ruff format vpype vpype_cli vpype_viewer tests
+  uv run ruff check --fix --output-format=full vpype vpype_cli vpype_viewer tests scripts
+  uv run ruff format vpype vpype_cli vpype_viewer tests scripts
 
 # check linting, formatting, and types without changing files (ruff, mypy)
 lint:
-  uv run ruff check --output-format=full vpype vpype_cli vpype_viewer tests
-  uv run ruff format --check vpype vpype_cli vpype_viewer tests
+  uv run ruff check --output-format=full vpype vpype_cli vpype_viewer tests scripts
+  uv run ruff format --check vpype vpype_cli vpype_viewer tests scripts
   uv run mypy
 
 # run previously failed tests

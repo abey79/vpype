@@ -97,7 +97,7 @@ markers = ["requires_gl: requires a standalone OpenGL context"]
 [tool.mypy]
 ignore_missing_imports = true
 allow_redefinition = true
-files = "vpype,vpype_cli,vpype_viewer,tests"
+files = "vpype,vpype_cli,vpype_viewer,tests,scripts"
 
 [[tool.mypy.overrides]]
 module = "cachetools.keys"
@@ -134,7 +134,7 @@ exclude_lines = [
 [tool.ruff]
 line-length = 95
 target-version = "py312"
-exclude = ["examples", "scripts"]
+exclude = ["examples"]
 
 [tool.ruff.lint]
 select = [

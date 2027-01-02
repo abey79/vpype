@@ -69,7 +69,7 @@ def main() -> None:
     parser.add_argument("output", type=Path, help="PNG file to create")
     parser.add_argument("before", help="pipeline for the original, e.g. 'read before.svg'")
     parser.add_argument("after", help="pipeline for the result")
-    parser.add_argument("--overlay", action="store_true", help="draw the result on the original")
+    parser.add_argument("--overlay", action="store_true", help="draw the result on top")
     style = parser.add_mutually_exclusive_group()
     style.add_argument("--points", action="store_true", help="show the points of the paths")
     style.add_argument("--colors", action="store_true", help="use one color per line")
