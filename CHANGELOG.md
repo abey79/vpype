@@ -4,6 +4,21 @@
 
 Release date: UNRELEASED
 
+### Check your scripts
+
+Some of the changes below can affect existing scripts and pipelines:
+
+* `stat` displays lengths in metric units instead of pixels, and includes the unit. Use `stat --unit px` to keep pixels (e.g. `377.953px`). ([#907](https://github.com/abey79/vpype/pull/907))
+* `read` no longer sets `vp_color` and `vp_pen_width` to black and 1px when the SVG does not specify them. Expressions such as `{vp_pen_width}` then fail, and `_color` and `_pen_width` are `None` in `forlayer`. Add `color black penwidth 1px` after `read` to set them for all layers, which also replaces the values from the SVG. ([#888](https://github.com/abey79/vpype/pull/888))
+* `read` discards polylines, polygons, and curves whose points all coincide. Use `read --keep-points` to keep them. ([#940](https://github.com/abey79/vpype/pull/940))
+* `read` ignores fully transparent elements. ([#941](https://github.com/abey79/vpype/pull/941))
+* `**` matches files in any number of nested directories in `forfile` and `glob()`, so more files may be processed. ([#925](https://github.com/abey79/vpype/pull/925))
+* `splitdist` may create more layers, as they no longer exceed the provided distance. ([#926](https://github.com/abey79/vpype/pull/926))
+* `write` exits with an error, and the next commands do not run, when it cannot create the file. ([#892](https://github.com/abey79/vpype/pull/892), [#947](https://github.com/abey79/vpype/pull/947))
+* Command files (`--include`) must be encoded in UTF-8. ([#934](https://github.com/abey79/vpype/pull/934))
+* Python 3.11 is no longer supported. ([#891](https://github.com/abey79/vpype/pull/891))
+* For plug-ins and scripts using the API: `vpype.interpolate()` keeps the existing points, `vpype.LineIndex.find_nearest_within()` is removed, and `vpype.UNIT_SYSTEMS["imperial"]` no longer contains yards. ([#914](https://github.com/abey79/vpype/pull/914), [#900](https://github.com/abey79/vpype/pull/900), [#909](https://github.com/abey79/vpype/pull/909))
+
 ### New features and improvements
 
 * Added support for Python 3.14 (based on initial work by [@fenollp](https://github.com/fenollp)), dropped support for Python 3.11, and removed the upper bound on the Python version ([#891](https://github.com/abey79/vpype/pull/891), [#904](https://github.com/abey79/vpype/pull/904), thanks to [@sermelo](https://github.com/sermelo))
