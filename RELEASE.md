@@ -17,6 +17,7 @@ A release is prepared, tagged, and published from its own branch, which is then 
    - release candidate: `uv run just changelog X.Y.ZrcW` (creates or updates the `X.Y.Z` section)
    - final release: `uv run just changelog X.Y.Z --date YYYY-MM-DD`
    - check the result and fix obvious mistakes; later runs keep manual edits, as long as the PR numbers remain
+   - check the PRs it reports as missing from the changelog
 5. Commit, push, and open a draft PR to `master` titled `Release X.Y.Z`, with the `exclude from changelog` label.
 6. List what the maintainer must check in the PR description, as a task list. Update it for each new release candidate. It contains:
    - always, the changelog: link to the new section of `CHANGELOG.md`, and name the entries that look unclear, incomplete, or wrong

@@ -4,10 +4,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
-# a newer run supersedes older ones: labels are queried when the check runs, not read from the event
-concurrency:
-  group: changelog-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No `concurrency` limit: opening a PR with a label triggers two runs, and GitHub shows a cancelled one
+# as a failure.
 
 permissions:
   contents: read
