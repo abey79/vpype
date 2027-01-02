@@ -39,6 +39,14 @@ Release date: 2025-01-01
 """
 
 
+def pr_link(number):
+    return f"[#{number}](https://github.com/abey79/vpype/pull/{number})"
+
+
+def user_link(login):
+    return f"[@{login}](https://github.com/{login})"
+
+
 @pytest.fixture
 def changelog(tmp_path, monkeypatch):
     """The script as a module, operating on a temporary repository tagged `1.0.0`."""
@@ -112,8 +120,9 @@ def test_build(changelog, tmp_path, monkeypatch):
     assert changelog.main() == 0
     assert list((tmp_path / "changelog.d").iterdir()) == []
     old_release = CHANGELOG[CHANGELOG.index("## 1.0.0") :]
+    alice, bob = user_link("alice"), user_link("bob")
     assert (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8") == (
-        """\
+        f"""\
 # Change log
 
 ## 1.1.0
@@ -122,18 +131,18 @@ Release date: 2025-02-01
 
 ### New features and improvements
 
-* Added `foo` (#3, #5, thanks to @alice and @bob)
+* Added `foo` ({pr_link(3)}, {pr_link(5)}, thanks to {alice} and {bob})
 
   * nested
 
 ### Bug fixes
 
 * Fixed an old bug (#2, thanks to @alice)
-* Fix crash (#4, thanks to @bob)
+* Fix crash ({pr_link(4)}, thanks to {bob})
 
 ### API changes
 
-* Changed the public API (#6)
+* Changed the public API ({pr_link(6)})
 
 
 """
@@ -158,18 +167,18 @@ def test_build_during_release_candidates(changelog, tmp_path, monkeypatch):
     write_fragment(tmp_path, "foo.md", "feature", "Added `foo`")
     merge_pr(3, "Add foo", "alice")
     merge_pr(4, "Fix crash", "bob", "bug")
-    rc1 = """\
+    rc1 = f"""\
 ## 1.2.0
 
 Release date: UNRELEASED
 
 ### New features and improvements
 
-* Added `foo` (#3, thanks to @alice)
+* Added `foo` ({pr_link(3)}, thanks to {user_link("alice")})
 
 ### Bug fixes
 
-* Fix crash (#4, thanks to @bob)"""
+* Fix crash ({pr_link(4)}, thanks to {user_link("bob")})"""
     assert build("1.2.0rc1") == rc1
     merge_pr(5, "Prepare 1.2.0rc1", None)
     git(tmp_path, "tag", "1.2.0rc1")
@@ -178,8 +187,9 @@ Release date: UNRELEASED
     write_fragment(tmp_path, "foo.md", "feature", "Added `--bar` to `foo`")
     merge_pr(6, "Add bar", "carol")
     merge_pr(7, "Fix hang", None, "bug")
-    rc2 = rc1.replace("@alice)", "@alice)\n* Added `--bar` to `foo` (#6, thanks to @carol)")
-    rc2 += "\n* Fix hang (#7)"
+    foo = f"* Added `foo` ({pr_link(3)}, thanks to {user_link('alice')})"
+    bar = f"* Added `--bar` to `foo` ({pr_link(6)}, thanks to {user_link('carol')})"
+    rc2 = rc1.replace(foo, f"{foo}\n{bar}") + f"\n* Fix hang ({pr_link(7)})"
     assert build("1.2.0rc2", "--date", "2025-03-01") == rc2.replace("UNRELEASED", "2025-03-01")
     merge_pr(8, "Prepare 1.2.0rc2", None)
 
@@ -191,9 +201,22 @@ def test_build_creates_missing_section(changelog):
     entry = changelog.Entry(type="misc", text="Changed", order=0, prs=[8])
     text, section = changelog.merge_into_changelog(CHANGELOG, "1.2.0", [entry], None)
     assert section == (
-        "## 1.2.0\n\nRelease date: UNRELEASED\n\n### Other changes\n\n* Changed (#8)\n"
+        "## 1.2.0\n\nRelease date: UNRELEASED\n\n### Other changes\n\n"
+        f"* Changed ({pr_link(8)})\n"
     )
     assert text == CHANGELOG.replace("## 1.1.0", section + "\n\n## 1.1.0")
+
+
+@pytest.mark.parametrize("ref", ["#4", pr_link(4)])
+def test_build_recognizes_listed_prs(changelog, tmp_path, monkeypatch, ref):
+    """PRs are listed once, whether the changelog has their plain number or a link."""
+    text = CHANGELOG.replace("#2", ref)
+    (tmp_path / "CHANGELOG.md").write_text(text, encoding="utf-8")
+    commit(tmp_path, "Fix crash (#4)")
+    commit(tmp_path, "Fix hang (#40)")
+    prs = {n: changelog.PullRequest(n, f"PR {n}", {"bug"}, None) for n in (4, 40)}
+    monkeypatch.setattr(changelog, "fetch_merged_prs", lambda _: prs)
+    assert [e.prs for e in changelog.collect_entries([], text, "1.1.0")] == [[40]]
 
 
 @pytest.mark.parametrize(
@@ -399,8 +422,9 @@ def test_build_after_cherry_picks(changelog, tmp_path, monkeypatch, capsys):
     text = (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
     section = text[text.index("## 1.2.0") : text.index("## 1.1.0")]
     assert [line for line in section.splitlines() if line.startswith("* ")] == [
-        "* Added `foo`, now faster (#6, #8, thanks to @alice)",
-        "* Added `bar` (#7, thanks to @alice)",
+        f"* Added `foo`, now faster ({pr_link(6)}, {pr_link(8)}, "
+        f"thanks to {user_link('alice')})",
+        f"* Added `bar` ({pr_link(7)}, thanks to {user_link('alice')})",
     ]
     assert list((tmp_path / "changelog.d").iterdir()) == []
 
@@ -426,3 +450,20 @@ def test_notes(changelog, tmp_path, monkeypatch, capsys):
     write_fragment(tmp_path, "foo.md", "feature", "Added `foo`")
     code, _, err = notes("1.1.0rc1")
     assert code == 1 and "foo.md" in err
+
+
+def test_notes_unlinks_references(changelog):
+    """GitHub links `#123` and `@user` by itself, and needs them plain to list contributors."""
+    others = (
+        "see the [documentation](https://example.com), "
+        "[#1](https://github.com/other/repo/pull/1), "
+        "[#1](https://github.com/abey79/vpype/pull/12), "
+        "and [@alice](https://example.com/alice)"
+    )
+    entry = changelog.Entry(
+        type="misc", text=f"Changed, {others}", order=0, prs=[8, 12], authors=["a-b", "c"]
+    )
+    text, _ = changelog.merge_into_changelog(CHANGELOG, "1.2.0", [entry], None)
+    assert changelog.release_notes(text, "1.2.0rc1") == (
+        f"### Other changes\n\n* Changed, {others} (#8, #12, thanks to @a-b and @c)\n"
+    )
