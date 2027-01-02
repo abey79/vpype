@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 SCRIPT = Path(__file__).parent.parent / "scripts" / "changelog.py"
 
@@ -32,6 +33,9 @@ Release date: 2025-01-01
 
 * Fixed something
 """
+
+
+IMAGE = "https://github.com/user-attachments/assets/095b1302-5985-4485-b7f5-6bebc760096b"
 
 
 def pr_link(number):
@@ -202,6 +206,56 @@ def test_build_creates_missing_section(changelog):
     assert text == CHANGELOG.replace("## 1.1.0", section + "\n\n## 1.1.0")
 
 
+def test_build_image_and_breaking(changelog, tmp_path, monkeypatch):
+    """Illustrations follow the references, and breaking notes are listed first."""
+
+    def write(name, frontmatter, text):
+        content = f"---\ntype: feature\n{frontmatter}\n---\n\n{text}\n"
+        (tmp_path / "changelog.d" / name).write_text(content, encoding="utf-8")
+
+    def build(version):
+        prs = {n: changelog.PullRequest(n, f"PR {n}", set(), "alice") for n in (3, 4)}
+        monkeypatch.setattr(changelog, "fetch_merged_prs", lambda _: prs)
+        monkeypatch.setattr(sys, "argv", ["changelog.py", "build", version])
+        assert changelog.main() == 0
+        text = (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
+        commit(tmp_path, f"Prepare {version}")
+        return text[text.index("## 1.2.0") : text.index("## 1.1.0")].rstrip()
+
+    alice = user_link("alice")
+    write(
+        "foo.md",
+        f'image: {IMAGE}\nimage-alt: A "star" & a square\nbreaking: `foo` is #1: use `--bar`.',
+        "Added `foo`\n\n* nested",
+    )
+    commit(tmp_path, "Add foo (#3)")
+    rc1 = f"""\
+## 1.2.0
+
+Release date: UNRELEASED
+
+### Check your scripts
+
+Some of the changes below can affect existing scripts and pipelines:
+
+* `foo` is #1: use `--bar`. ({pr_link(3)})
+
+### New features and improvements
+
+* Added `foo` ({pr_link(3)}, thanks to {alice})<br><img src="{IMAGE}" width="300" \
+alt="A &quot;star&quot; &amp; a square">
+
+  * nested"""
+    assert build("1.2.0rc1") == rc1
+
+    # a later release candidate adds to the list
+    write("baz.md", "breaking: `baz` is removed.", "Removed `baz`")
+    commit(tmp_path, "Remove baz (#4)")
+    first = f"use `--bar`. ({pr_link(3)})"
+    rc2 = rc1.replace(first, f"{first}\n* `baz` is removed. ({pr_link(4)})")
+    assert build("1.2.0rc2") == f"{rc2}\n* Removed `baz` ({pr_link(4)}, thanks to {alice})"
+
+
 @pytest.mark.parametrize("ref", ["#4", pr_link(4)])
 def test_build_recognizes_listed_prs(changelog, tmp_path, monkeypatch, ref):
     """PRs are listed once, whether the changelog has their plain number or a link."""
@@ -219,7 +273,15 @@ def test_build_recognizes_listed_prs(changelog, tmp_path, monkeypatch, ref):
     [
         ("Added foo\n", "frontmatter"),
         ("---\ntype: nope\n---\nAdded foo\n", "unknown type"),
-        ("---\ntype: misc\npr: 3\n---\nAdded foo\n", "only `type`"),
+        ("---\nbreaking: Foo\n---\nAdded foo\n", "no `type`"),
+        ("---\ntype: misc\npr: 3\n---\nAdded foo\n", "unknown frontmatter: pr"),
+        ("---\ntype: misc\nbreaking:\n---\nAdded foo\n", "empty value: breaking"),
+        (f"---\ntype: misc\nimage: {IMAGE}\n---\nAdded foo\n", "used together"),
+        ("---\ntype: misc\nimage-alt: Foo\n---\nAdded foo\n", "used together"),
+        (
+            "---\ntype: misc\nimage: foo.png\nimage-alt: Foo\n---\nAdded foo\n",
+            "uploaded to GitHub",
+        ),
         ("---\ntype: misc\n---\n", "empty"),
         ("---\ntype: misc\n---\n* Added foo\n", "plain text"),
         ("---\ntype: misc\n---\nAdded foo:\n* one\n* two\n", "blank line"),
@@ -462,3 +524,11 @@ def test_notes_unlinks_references(changelog):
     assert changelog.release_notes(text, "1.2.0rc1") == (
         f"### Other changes\n\n* Changed, {others} (#8, #12, thanks to @a-b and @c)\n"
     )
+
+
+@pytest.mark.parametrize("option", ["--overlay", "--points", "--colors"])
+def test_changelog_image(tmp_path, option):
+    output = tmp_path / "card.png"
+    args = [output, "rect 0 0 3cm 2cm", "rect 0 0 3cm 2cm roundcorners 5mm", option]
+    subprocess.run([sys.executable, SCRIPT.with_name("changelog_image.py"), *args], check=True)
+    assert Image.open(output).size == (900, 240)

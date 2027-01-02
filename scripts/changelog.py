@@ -4,6 +4,9 @@ Each user-facing change is described by a fragment in `changelog.d/` (see its RE
 PRs with the `bug` label need no fragment: their title is used instead.
 PRs with the `exclude from changelog` label are left out.
 
+A fragment can also have an illustration, and describe how it affects existing scripts: this
+is listed separately at the top of the release's section.
+
 At release time, `build` adds links to the PRs and their contributors, merges the
 entries into the release's section of `CHANGELOG.md`, and deletes the fragments.
 It can run several times for the same version, e.g. once per release candidate: existing
@@ -23,6 +26,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import subprocess
@@ -45,6 +49,10 @@ SECTIONS: dict[EntryType, str] = {
     "api": "API changes",
     "misc": "Other changes",
 }
+# Lists the `breaking` notes of the fragments, before the sections above.
+BREAKING_SECTION = "Check your scripts"
+BREAKING_INTRO = "Some of the changes below can affect existing scripts and pipelines:"
+
 BUG_LABEL = "bug"
 EXCLUDE_LABEL = "exclude from changelog"
 
@@ -54,6 +62,9 @@ PULL_URL = f"{GITHUB_URL}/abey79/vpype/pull"
 # Authors who are not thanked in the changelog (bots never are).
 NO_ACKNOWLEDGEMENT = {"abey79"}
 
+# The width illustrations are displayed at, see `changelog.d/README.md`.
+IMAGE_WIDTH = 300
+IMAGE_URL_RE = re.compile(rf"{re.escape(GITHUB_URL)}/user-attachments/assets/[\w-]+")
 PARAGRAPH_BREAK_RE = re.compile(r"\n(?:[ \t]*\n)+")
 # list items, headings, and code fences
 BLOCK_START_RE = re.compile(r"^\s*(?:(?:[*+-]|\d+[.)]|#+)\s|```|~~~)", re.MULTILINE)
@@ -72,6 +83,9 @@ class Fragment:
     path: Path
     type: EntryType
     text: str
+    image: str | None = None
+    image_alt: str | None = None
+    breaking: str | None = None
 
 
 @dataclass
@@ -93,6 +107,9 @@ class Entry:
     order: int  # position of the first commit in the release range, for sorting
     prs: list[int] = field(default_factory=list)
     authors: list[str] = field(default_factory=list)
+    image: str | None = None
+    image_alt: str | None = None
+    breaking: str | None = None
 
     def render(self) -> list[str]:
         """Render as a bullet, with any extra paragraphs indented below it."""
@@ -103,12 +120,23 @@ class Entry:
         bullet = "* " + " ".join(first.split())
         if refs:
             bullet += f" ({', '.join(refs)})"
+        if self.image:
+            # on the same line, as a separate paragraph would space out the whole list
+            alt = html.escape(self.image_alt or "")
+            bullet += f'<br><img src="{self.image}" width="{IMAGE_WIDTH}" alt="{alt}">'
         lines = [bullet]
         if rest:
             lines.append("")
             lines += [f"  {line}" if line.strip() else "" for line in rest[0].splitlines()]
             lines.append("")
         return lines
+
+    def render_breaking(self) -> list[str]:
+        """Render the note on how the change affects existing scripts, if any."""
+        if not self.breaking:
+            return []
+        refs = f" ({', '.join(_pr_link(n) for n in self.prs)})" if self.prs else ""
+        return [f"* {self.breaking}{refs}"]
 
 
 def _pr_link(number: int) -> str:
@@ -167,10 +195,25 @@ def parse_fragment(path: Path) -> Fragment:
             raise ChangelogError(
                 f"changelog.d/{path.name}: invalid frontmatter line: {line!r}"
             )
-        meta[key.strip()] = value.split("#", 1)[0].strip()
+        meta[key.strip()] = value.strip()
 
-    if set(meta) != {"type"}:
-        raise ChangelogError(f"changelog.d/{path.name}: frontmatter must contain only `type`")
+    if "type" not in meta:
+        raise ChangelogError(f"changelog.d/{path.name}: the frontmatter has no `type`")
+    if unknown := sorted(set(meta) - {"type", "image", "image-alt", "breaking"}):
+        raise ChangelogError(
+            f"changelog.d/{path.name}: unknown frontmatter: {', '.join(unknown)}"
+        )
+    if empty := [key for key, value in meta.items() if not value]:
+        raise ChangelogError(f"changelog.d/{path.name}: empty value: {', '.join(empty)}")
+    if ("image" in meta) != ("image-alt" in meta):
+        raise ChangelogError(
+            f"changelog.d/{path.name}: `image` and `image-alt` must be used together"
+        )
+    if "image" in meta and not IMAGE_URL_RE.fullmatch(meta["image"]):
+        raise ChangelogError(
+            f"changelog.d/{path.name}: `image` must be an image uploaded to GitHub "
+            f"({GITHUB_URL}/user-attachments/assets/...)"
+        )
     entry_type = next((t for t in SECTIONS if t == meta["type"]), None)
     if entry_type is None:
         raise ChangelogError(
@@ -191,7 +234,14 @@ def parse_fragment(path: Path) -> Fragment:
             f"changelog.d/{path.name}: add a blank line between "
             "the first paragraph and what follows"
         )
-    return Fragment(path=path, type=entry_type, text=text)
+    return Fragment(
+        path=path,
+        type=entry_type,
+        text=text,
+        image=meta.get("image"),
+        image_alt=meta.get("image-alt"),
+        breaking=meta.get("breaking"),
+    )
 
 
 def _run(*command: str) -> str:
@@ -310,7 +360,10 @@ def collect_entries(
         if done:
             refs = ", ".join(f"#{n}" for n in done)
             print(f"warning: {rel} is partly released ({refs}), edit its entry", file=sys.stderr)
-        entries.append(make_entry(fragment.type, fragment.text, pr_numbers, first))
+        entry = make_entry(fragment.type, fragment.text, pr_numbers, first)
+        entry.image, entry.image_alt = fragment.image, fragment.image_alt
+        entry.breaking = fragment.breaking
+        entries.append(entry)
 
     for i, (_, _, subject) in enumerate(c.partition(" ") for c in commits):
         n = pr_number(subject)
@@ -377,6 +430,11 @@ def merge_into_changelog(
             blocks.insert(pos, (heading, []))
             headings.insert(pos, heading)
         blocks[headings.index(heading)][1].extend(strip(new))
+    if breaking := [line for e in entries for line in e.render_breaking()]:
+        if BREAKING_SECTION not in headings:
+            blocks.insert(0, (BREAKING_SECTION, [BREAKING_INTRO, ""]))
+            headings.insert(0, BREAKING_SECTION)
+        blocks[headings.index(BREAKING_SECTION)][1].extend(breaking)
     blocks = [(heading, body) for heading, body in blocks if body]
 
     preamble = strip(preamble)
