@@ -51,6 +51,11 @@ docs-clean:
 changelog version *args='':
   uv run python scripts/changelog.py build {{version}} {{args}}
 
+# draw the illustration of a changelog entry from two pipelines (see changelog.d/README.md)
+[positional-arguments]
+changelog-image output before after *args='':
+  uv run python scripts/changelog_image.py "$@"
+
 # check that all locked runtime dependencies have a wheel for a Python version (e.g. 3.15), on this platform
 check-python version:
   UV_PROJECT_ENVIRONMENT=.venv-check-python uv sync --locked --all-extras --no-default-groups --no-install-project --no-build --dry-run --python {{version}}

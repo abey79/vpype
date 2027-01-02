@@ -19,7 +19,7 @@ To run the working tree, use `uv run vpype ...`. A bare `vpype` may be a separat
 
 ## Rules
 
-- **Never edit `CHANGELOG.md` for a change.** Add a fragment to `changelog.d/`, or edit the existing one if the change builds on unreleased work. Read `changelog.d/README.md` first.
+- **Never edit `CHANGELOG.md` for a change.** Add a fragment to `changelog.d/`, or edit the existing one if the change builds on unreleased work. Read `changelog.d/README.md` first: it also covers changes that can affect existing scripts, and illustrations for new features.
 - **Never push a tag without the maintainer's explicit go-ahead for that version.** It publishes to PyPI, which cannot be undone. See `RELEASE.md`.
 - Python files in `vpype*/` and `tests/` must have `from __future__ import annotations` as their first import (enforced by ruff).
 - Command docstrings are the user-facing help.
