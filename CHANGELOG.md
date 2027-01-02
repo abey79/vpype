@@ -2,7 +2,7 @@
 
 ## 1.16.0
 
-Release date: UNRELEASED
+Release date: 2027-01-02
 
 ### Check your scripts
 

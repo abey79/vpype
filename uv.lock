@@ -2343,7 +2343,7 @@ wheels = [
 
 [[package]]
 name = "vpype"
-version = "1.16.0rc1"
+version = "1.16.0"
 source = { editable = "." }
 dependencies = [
     { name = "asteval" },
