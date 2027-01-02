@@ -2,26 +2,88 @@
 
 ## 1.16.0
 
-Release date: UNRELEASED
+Release date: 2027-01-02
+
+### Check your scripts
+
+Some of the changes below can affect existing scripts and pipelines:
+
+* `stat` displays lengths in metric units instead of pixels, and includes the unit. Use `stat --unit px` to keep pixels (e.g. `377.953px`). ([#907](https://github.com/abey79/vpype/pull/907))
+* `read` no longer sets `vp_color` and `vp_pen_width` to black and 1px when the SVG does not specify them. Expressions such as `{vp_pen_width}` then fail, and `_color` and `_pen_width` are `None` in `forlayer`. Add `color black penwidth 1px` after `read` to set them for all layers, which also replaces the values from the SVG. ([#888](https://github.com/abey79/vpype/pull/888))
+* `read` discards polylines, polygons, and curves whose points all coincide. Use `read --keep-points` to keep them. ([#940](https://github.com/abey79/vpype/pull/940))
+* `read` ignores fully transparent elements. ([#941](https://github.com/abey79/vpype/pull/941))
+* `**` matches files in any number of nested directories in `forfile` and `glob()`, so more files may be processed. ([#925](https://github.com/abey79/vpype/pull/925))
+* `splitdist` may create more layers, as they no longer exceed the provided distance. ([#926](https://github.com/abey79/vpype/pull/926))
+* `write` exits with an error, and the next commands do not run, when it cannot create the file. ([#892](https://github.com/abey79/vpype/pull/892), [#947](https://github.com/abey79/vpype/pull/947))
+* Command files (`--include`) must be encoded in UTF-8. ([#934](https://github.com/abey79/vpype/pull/934))
+* Python 3.11 is no longer supported. ([#891](https://github.com/abey79/vpype/pull/891))
+* For plug-ins and scripts using the API: `vpype.interpolate()` keeps the existing points, `vpype.LineIndex.find_nearest_within()` is removed, and `vpype.UNIT_SYSTEMS["imperial"]` no longer contains yards. ([#914](https://github.com/abey79/vpype/pull/914), [#900](https://github.com/abey79/vpype/pull/900), [#909](https://github.com/abey79/vpype/pull/909))
 
 ### New features and improvements
 
-* ...
+* Added support for Python 3.14 (based on initial work by [@fenollp](https://github.com/fenollp)), dropped support for Python 3.11, and removed the upper bound on the Python version ([#891](https://github.com/abey79/vpype/pull/891), [#904](https://github.com/abey79/vpype/pull/904), thanks to [@sermelo](https://github.com/sermelo))
+* Improved `linemerge` to prefer straight continuations when multiple endpoints are within tolerance, and to try the next suitable line with `--no-flip` when the closest one would need flipping ([#900](https://github.com/abey79/vpype/pull/900), thanks to [@Ceylan-T](https://github.com/Ceylan-T))<br><img src="https://github.com/user-attachments/assets/ea39216b-471f-4835-9bdd-dfebff532775" width="300" alt="Four strokes meeting at a cross: merged into two bent lines before, and into two straight lines now">
+* Improved `stat` to display lengths, page size, and bounds in metric units by default instead of unlabelled pixels, and added a `--unit` option to choose another unit or unit system (use `--unit px` for pixels) ([#907](https://github.com/abey79/vpype/pull/907), thanks to [@xanarstic](https://github.com/xanarstic))
+* Added a viewer status bar displaying page dimensions and the inferred standard paper size, if recognized. ([#908](https://github.com/abey79/vpype/pull/908), thanks to [@Ceylan-T](https://github.com/Ceylan-T))
+* Added an `interpolate` command to split paths into segments of at most a given length, without changing their shape ([#914](https://github.com/abey79/vpype/pull/914), thanks to [@xanarstic](https://github.com/xanarstic))<br><img src="https://github.com/user-attachments/assets/c9097469-ecae-404a-8337-5634ad7c7330" width="300" alt="A path with three points, then with evenly spaced points added on each segment">
+* Added a `--keep-points` option to the `read` command (and keyword-only `keep_points=False` parameter to `read_svg`, `read_multilayer_svg`, and `read_svg_by_attributes`) to preserve zero-length SVG paths as two-point lines with identical ends instead of discarding them, and fixed `vpype show` preview rendering of zero-length lines. Polylines, polygons, and curves whose points all coincide were previously always kept; they are now also discarded unless `--keep-points` is used. ([#910](https://github.com/abey79/vpype/pull/910), [#940](https://github.com/abey79/vpype/pull/940), thanks to [@AyushX1602](https://github.com/AyushX1602) and [@404rez](https://github.com/404rez))<br><img src="https://github.com/user-attachments/assets/48deba51-d139-4bc2-8271-b1492c10598e" width="300" alt="A face whose eyes are dots: missing without the option, present with it">
+* Added `read --ppi` to import SVGs drawn at a pixel density other than 96 pixels per inch, such as those made with Adobe Illustrator (`read --ppi 72`). ([#942](https://github.com/abey79/vpype/pull/942), thanks to [@Vanilla99](https://github.com/Vanilla99))
+* Added a `create-vpype-plugin` skill for coding agents, which guides them from an idea to a GitHub repository with a working plug-in. The [plug-in documentation](https://vpype.readthedocs.io/en/latest/plugins.html) explains how to use it, and now covers the uv-based plug-in template ([#944](https://github.com/abey79/vpype/pull/944))
+* Added a `roundcorners` command (and the corresponding `vpype.round_corners()` function) to round the corners of paths with a given radius ([#902](https://github.com/abey79/vpype/pull/902))<br><img src="https://github.com/user-attachments/assets/095b1302-5985-4485-b7f5-6bebc760096b" width="300" alt="A star and a zigzag with their corners rounded">
 
 ### Bug fixes
 
-* Fixed the viewer failing to reopen after changing the ruler units (#884, thanks to @kurunomochi)
-* Fixed `write --page-size tight` generating a 1x1px SVG instead of fitting the SVG size to the geometries (#887, thanks to @Bortlesboat)
-* Fixed the plotter unit length of the built-in HP 7550A configuration, which was about 0.5% too large (#872, thanks to @zzoraemon043)
-* Fixed the `stat` command printing bounds as `np.float64(...)` instead of plain numbers (#871, thanks to @Miabeyefendi)
-* Fixed `snap`, `squiggles`, `linesimplify` and `random` crashing with a traceback on invalid numeric values (zero pitch, zero period/quantization, negative tolerance, negative count); they now report a regular usage error (#855, thanks to @Miabeyefendi)
-* Fixed layers being merged when reading a SVG whose groups share the same `inkscape:label` (e.g. as produced by `splitdist` followed by `write`); the `inkscape:label` attribute is now ignored when it would assign the same layer ID to two groups, in which case the `id` attribute (or, lacking digits, the group's appearing order) is used instead (#855)
-* Fixed reversed paths (e.g. after `reverse --flip`) crashing the viewer (#875, thanks to @snowyukitty)
-* Fixed the width of the `executive` page size, which was 1mm too wide (185.15mm instead of 7.25in, i.e. 184.15mm) (#883,thanks to @zzoraemon043)
+* Fixed the viewer failing to reopen after changing the ruler units ([#884](https://github.com/abey79/vpype/pull/884), thanks to [@kurunomochi](https://github.com/kurunomochi))
+* Fixed `write --page-size tight` generating a 1x1px SVG instead of fitting the SVG size to the geometries ([#887](https://github.com/abey79/vpype/pull/887), thanks to [@Bortlesboat](https://github.com/Bortlesboat))
+* Fixed the plotter unit length of the built-in HP 7550A configuration, which was about 0.5% too large ([#872](https://github.com/abey79/vpype/pull/872), thanks to [@zzoraemon043](https://github.com/zzoraemon043))
+* Fixed the `stat` command printing bounds as `np.float64(...)` instead of plain numbers ([#871](https://github.com/abey79/vpype/pull/871), thanks to [@Miabeyefendi](https://github.com/Miabeyefendi))
+* Fixed `snap`, `squiggles`, `linesimplify` and `random` crashing with a traceback on invalid numeric values (zero pitch, zero period/quantization, negative tolerance, negative count); they now report a regular usage error ([#870](https://github.com/abey79/vpype/pull/870), thanks to [@Miabeyefendi](https://github.com/Miabeyefendi))
+* Fixed layers being merged when reading a SVG whose groups share the same `inkscape:label` (e.g. as produced by `splitdist` followed by `write`); the `inkscape:label` attribute is now ignored when it would assign the same layer ID to two groups, in which case the `id` attribute (or, lacking digits, the group's appearing order) is used instead ([#855](https://github.com/abey79/vpype/pull/855))
+* Fixed reversed paths (e.g. after `reverse --flip`) crashing the viewer ([#875](https://github.com/abey79/vpype/pull/875), thanks to [@snowyukitty](https://github.com/snowyukitty))
+* Fixed the width of the `executive` page size, which was 1mm too wide (185.15mm instead of 7.25in, i.e. 184.15mm) ([#883](https://github.com/abey79/vpype/pull/883), thanks to [@zzoraemon043](https://github.com/zzoraemon043))
+* Fixed HPGL export for the Calcomp Designmate (`designmate`), which failed since 1.12 because of a typo in its configuration, and fixed a crash when inferring the paper size for plotters that have papers without a fixed size ([#901](https://github.com/abey79/vpype/pull/901))
+* Fixed `write` crashing with a traceback or displaying a misleading error when writing to HPGL with a missing or unknown device, or an unknown or undefined paper size; it now reports a regular usage error (listing the available values where applicable) and exits with a non-zero status ([#892](https://github.com/abey79/vpype/pull/892), thanks to [@Ali-Karaki](https://github.com/Ali-Karaki))
+* Fixed stroke colors using the space-separated CSS syntax for `rgb()` and `hsl()` (e.g. `rgb(93% 92% 91% / 0.4)`, as produced by p5.plotSvg) being read as black ([#890](https://github.com/abey79/vpype/pull/890), thanks to [@tlq5l](https://github.com/tlq5l))
+* Fixed the `_n` variable of the `forfile` block processor, which was set to the length of the FILES pattern instead of the number of files ([#889](https://github.com/abey79/vpype/pull/889), thanks to [@code2rich](https://github.com/code2rich))
+* Fixed `read` setting the `vp_color` and `vp_pen_width` properties to black and 1px when the SVG does not specify a `stroke` or `stroke-width`; they are now left unset, so the defaults of the viewer and `write` apply (e.g. a different color for each layer), and expressions using them (e.g. `_pen_width` in `forlayer`) must handle missing values ([#888](https://github.com/abey79/vpype/pull/888), thanks to [@1915rising](https://github.com/1915rising))
+* Fixed `vpype.format_length()` choosing unusual units when used with a unit system (e.g. 11 inches were formatted as `0.917ft`), and using inconsistent precision for negative lengths ([#909](https://github.com/abey79/vpype/pull/909), [#911](https://github.com/abey79/vpype/pull/911))
+
+  * `metric` uses mm, then cm from 1cm, m from 1m, and km from 1km.
+  * `imperial` uses in, then ft from 36in, and mi from 1mi. Yards are no longer chosen automatically, and are removed from `vpype.UNIT_SYSTEMS["imperial"]`. They remain available as an explicit unit.
+  * With `full_precision=False`, trailing zeros are no longer included (e.g. `210mm` instead of `210.000mm`).
+
+* Fixed the help of `write --layer-label`, whose `"Pen %d"` example failed with an expression substitution error; the percent character must be doubled (`"Pen %%d"`) ([#922](https://github.com/abey79/vpype/pull/922), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed `lcopy` crashing when copying a single, empty layer to a layer that doesn't exist ([#921](https://github.com/abey79/vpype/pull/921), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed `lmove` discarding the properties of a single, empty source layer instead of moving them to the existing destination layer ([#927](https://github.com/abey79/vpype/pull/927))
+* Fixed `linesort --two-opt` reversing the direction of lines when `--no-flip` is used ([#920](https://github.com/abey79/vpype/pull/920), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed `read` dropping the geometries of `<use>` elements that are not inside a group; they are now imported in layer 1, like other top-level elements ([#918](https://github.com/abey79/vpype/pull/918), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed the `rect` command drawing overlapping bottom corners when their radii add up to more than the width ([#916](https://github.com/abey79/vpype/pull/916), thanks to [@Afeky](https://github.com/Afeky))
+* Fixed `squiggles` cutting corners and removing zero-length paths ([#914](https://github.com/abey79/vpype/pull/914), thanks to [@xanarstic](https://github.com/xanarstic))
+* Fixed the `**` wildcard of `forfile` and of the `glob()` expression function, which now matches files in any number of nested directories, including none, instead of exactly one. Existing scripts that use `**` may match more files. ([#925](https://github.com/abey79/vpype/pull/925), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed `write --landscape` generating a portrait SVG when the provided page size is already in landscape orientation (e.g. `--page-size 13x9in`) ([#923](https://github.com/abey79/vpype/pull/923), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed `text --wrap` and `vpype.text_block()` drawing lines wider than the requested width when a paragraph starts with a space ([#928](https://github.com/abey79/vpype/pull/928), thanks to [@EnzoLaurenceau](https://github.com/EnzoLaurenceau))
+* Fixed `pagesize tight` followed by `write` generating a 1x1px SVG instead of fitting the SVG size to the geometries ([#924](https://github.com/abey79/vpype/pull/924), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed `circlecrop` splitting lines where they cross each other or themselves and removing overlapping lines, such as the passes added by `multipass` ([#919](https://github.com/abey79/vpype/pull/919), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed unreadable viewer controls after the system switched between light and dark mode while the viewer was open ([#932](https://github.com/abey79/vpype/pull/932))
+* Fixed `splitdist` creating layers longer than the provided distance: the line that would exceed it now goes to the next layer (a single line longer than the distance is still kept whole) ([#926](https://github.com/abey79/vpype/pull/926), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed `lcopy` overwriting the properties of the destination layer when it is also one of two source layers, e.g. `lcopy all 1` ([#935](https://github.com/abey79/vpype/pull/935), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed crashes, unreadable SVG files, and garbled text on Windows with non-ASCII characters (e.g. in layer or file names). `write`, `read -`, `--history`, and `--include` no longer depend on the system encoding, and command files must now be encoded in UTF-8. ([#934](https://github.com/abey79/vpype/pull/934), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed `layout --fit-to-margins` turning a vertical line into NaN coordinates with the `tight` size, and a single point with any size. Nearly vertical or horizontal lines are also no longer collapsed to a point with the `tight` size ([#936](https://github.com/abey79/vpype/pull/936), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed `scaleto` ignoring horizontal and vertical lines, and `scaleto --fit-dimensions` distorting lines that are horizontal or vertical up to rounding errors, e.g. after a rotation ([#937](https://github.com/abey79/vpype/pull/937), thanks to [@wlozwox](https://github.com/wlozwox))
+* Fixed `script` creating wrong geometries from Nx2 arrays of real coordinates ([#938](https://github.com/abey79/vpype/pull/938), thanks to [@loocnguyn](https://github.com/loocnguyn))
+* Fixed `read` importing fully transparent SVG elements (zero opacity, or both stroke and fill invisible with at least one of them transparent) ([#941](https://github.com/abey79/vpype/pull/941), thanks to [@wlozwox](https://github.com/wlozwox))
+* Fixed `arc` failing or drawing a dot for some full turns, such as `arc 0 0 5cm 5cm 90 450` ([#943](https://github.com/abey79/vpype/pull/943), thanks to [@menttii](https://github.com/menttii))
+* Fixed `write` exiting without an error code when it cannot create the file because the plotter page size or the file format could not be inferred ([#947](https://github.com/abey79/vpype/pull/947), thanks to [@wlozwox](https://github.com/wlozwox))
+* Fixed `write` failing to infer the plotter page size for HPGL output when the page size differs slightly from the nominal paper size, e.g. because of unit conversion or rounding in an SVG file (including those written by *vpype*) ([#948](https://github.com/abey79/vpype/pull/948))
+
+### API changes
+
+* Removed `vpype.LineIndex.find_nearest_within()`, which is no longer used by `linemerge` ([#900](https://github.com/abey79/vpype/pull/900), thanks to [@Ceylan-T](https://github.com/Ceylan-T))
+* Changed `vpype.interpolate()` to keep the existing points and divide each segment separately, instead of spacing points evenly along the whole line, which cut corners ([#914](https://github.com/abey79/vpype/pull/914), thanks to [@xanarstic](https://github.com/xanarstic))
 
 ### Other changes
 
-* No longer generate a Windows installer (#822) 
+* No longer generate a Windows installer ([#822](https://github.com/abey79/vpype/pull/822)) 
 
 
 ## 1.15.0
